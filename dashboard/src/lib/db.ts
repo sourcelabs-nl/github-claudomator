@@ -1,0 +1,149 @@
+import Database from "better-sqlite3";
+import path from "path";
+
+const DB_PATH = path.join(process.cwd(), "..", "automation.db");
+
+let _db: Database.Database | null = null;
+
+export function getDb(): Database.Database {
+  if (!_db) {
+    _db = new Database(DB_PATH);
+    _db.pragma("journal_mode = WAL");
+    _db.pragma("foreign_keys = ON");
+    _db.exec(`
+      CREATE TABLE IF NOT EXISTS tickets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        issue_number INTEGER NOT NULL,
+        repo TEXT NOT NULL,
+        title TEXT NOT NULL,
+        state TEXT NOT NULL DEFAULT 'assessing',
+        plan_summary TEXT,
+        questions TEXT,
+        pr_url TEXT,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(issue_number, repo)
+      );
+
+      CREATE TABLE IF NOT EXISTS notifications (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticket_id INTEGER REFERENCES tickets(id),
+        event_type TEXT NOT NULL,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+
+      CREATE TABLE IF NOT EXISTS ticket_logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+        stream TEXT NOT NULL DEFAULT 'stdout',
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+  }
+  return _db;
+}
+
+export type TicketState =
+  | "queued"
+  | "assessing"
+  | "needs_clarification"
+  | "planning"
+  | "plan_ready"
+  | "approved"
+  | "implementing"
+  | "pr_created"
+  | "blocked"
+  | "rejected";
+
+export interface Ticket {
+  id: number;
+  issue_number: number;
+  repo: string;
+  title: string;
+  state: TicketState;
+  plan_summary: string | null;
+  questions: string | null;
+  pr_url: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Notification {
+  id: number;
+  ticket_id: number | null;
+  event_type: string;
+  message: string;
+  created_at: string;
+}
+
+export function getAllTickets(): Ticket[] {
+  return getDb().prepare("SELECT * FROM tickets ORDER BY updated_at DESC").all() as Ticket[];
+}
+
+export function getTicketById(id: number): Ticket | undefined {
+  return getDb().prepare("SELECT * FROM tickets WHERE id = ?").get(id) as Ticket | undefined;
+}
+
+export function upsertTicket(issueNumber: number, repo: string, title: string, state: TicketState): Ticket {
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO tickets (issue_number, repo, title, state)
+    VALUES (?, ?, ?, ?)
+    ON CONFLICT(issue_number, repo) DO UPDATE SET
+      title = excluded.title,
+      state = excluded.state,
+      updated_at = datetime('now')
+  `).run(issueNumber, repo, title, state);
+  return db.prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?").get(issueNumber, repo) as Ticket;
+}
+
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string }): void {
+  const sets = ["state = ?", "updated_at = datetime('now')"];
+  const params: unknown[] = [state];
+
+  if (extra?.plan_summary !== undefined) {
+    sets.push("plan_summary = ?");
+    params.push(extra.plan_summary);
+  }
+  if (extra?.questions !== undefined) {
+    sets.push("questions = ?");
+    params.push(extra.questions);
+  }
+  if (extra?.pr_url !== undefined) {
+    sets.push("pr_url = ?");
+    params.push(extra.pr_url);
+  }
+  params.push(id);
+
+  getDb().prepare(`UPDATE tickets SET ${sets.join(", ")} WHERE id = ?`).run(...params);
+}
+
+export function addNotification(ticketId: number | null, eventType: string, message: string): void {
+  getDb().prepare("INSERT INTO notifications (ticket_id, event_type, message) VALUES (?, ?, ?)").run(ticketId, eventType, message);
+}
+
+export function getRecentNotifications(limit = 50): Notification[] {
+  return getDb().prepare("SELECT * FROM notifications ORDER BY created_at DESC LIMIT ?").all(limit) as Notification[];
+}
+
+export interface TicketLog {
+  id: number;
+  ticket_id: number;
+  stream: string;
+  content: string;
+  created_at: string;
+}
+
+export function appendTicketLog(ticketId: number, stream: "stdout" | "stderr", content: string): void {
+  getDb().prepare("INSERT INTO ticket_logs (ticket_id, stream, content) VALUES (?, ?, ?)").run(ticketId, stream, content);
+}
+
+export function getTicketLogs(ticketId: number, afterId = 0): TicketLog[] {
+  return getDb().prepare("SELECT * FROM ticket_logs WHERE ticket_id = ? AND id > ? ORDER BY id ASC").all(ticketId, afterId) as TicketLog[];
+}
+
+export function clearTicketLogs(ticketId: number): void {
+  getDb().prepare("DELETE FROM ticket_logs WHERE ticket_id = ?").run(ticketId);
+}

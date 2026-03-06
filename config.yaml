@@ -1,0 +1,9 @@
+target:
+  repo: "sourcelabs-nl/sourcelabs-administration"
+  project_number: 4
+  columns:
+    ready: "Ready"
+    in_progress: "In progress"
+
+dashboard:
+  port: 3000

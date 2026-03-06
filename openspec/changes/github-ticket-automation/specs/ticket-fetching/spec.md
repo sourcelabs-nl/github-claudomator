@@ -1,0 +1,72 @@
+## ADDED Requirements
+
+### Requirement: Fetch tickets from GitHub Project board
+The system SHALL read tickets from a configured GitHub Project (v2) board's "Ready" column using the GitHub GraphQL API via `gh api graphql` with the organization-level query. It SHALL return the issue number, title, body, and comment thread for each ticket.
+
+#### Scenario: Tickets exist in Ready column
+- **WHEN** the fetch runs against a configured project board
+- **THEN** it returns a list of issues in the "Ready" column, each containing issue number, title, body, and comments
+
+#### Scenario: No tickets in Ready column
+- **WHEN** the fetch runs and the "Ready" column is empty
+- **THEN** it returns an empty list
+
+### Requirement: Import tickets without processing
+The system SHALL add fetched tickets to the database in `queued` state. No assessment, planning, or other processing SHALL occur during import. Already-imported tickets SHALL be skipped.
+
+#### Scenario: New tickets imported as queued
+- **WHEN** tickets are fetched from GitHub
+- **THEN** new tickets are inserted into the database with state `queued`
+- **AND** no further processing is triggered
+
+#### Scenario: Existing tickets are skipped
+- **WHEN** a ticket already exists in the database
+- **THEN** it is not re-imported or modified
+
+### Requirement: Clone or update target repository
+The system SHALL clone the target repository into `work/<repo-name>/` if it does not exist, or fetch the latest changes if it already exists. This base clone is used as the origin for git worktrees.
+
+#### Scenario: First run for a repo
+- **WHEN** the target repo has not been cloned yet
+- **THEN** the system clones it into `work/<repo-name>/`
+
+#### Scenario: Subsequent run for a repo
+- **WHEN** the target repo already exists in `work/<repo-name>/`
+- **THEN** the system fetches the latest changes
+
+### Requirement: Configuration via config.yaml
+The system SHALL read target repo URL, project number, column name mappings, and dashboard port from `config.yaml` at the project root. Column names are configured under `target.columns` with keys `ready` and `in_progress`.
+
+#### Scenario: Valid config
+- **WHEN** `config.yaml` contains `target.repo`, `target.project_number`, `target.columns.ready`, and `target.columns.in_progress`
+- **THEN** the system uses these values to query the correct project board and move tickets between columns
+
+#### Scenario: Config example
+```yaml
+target:
+  repo: "org/repo"
+  project_number: 4
+  columns:
+    ready: "Ready"
+    in_progress: "In progress"
+dashboard:
+  port: 3000
+```
+
+### Requirement: Fetch includes project item IDs
+The GraphQL query SHALL return the project item ID for each issue, enabling the system to update the item's status on the project board.
+
+#### Scenario: Item IDs returned
+- **WHEN** tickets are fetched from the project board
+- **THEN** each issue includes its project item ID
+
+### Requirement: Move ticket to "In Progress" on project board
+The system SHALL move a ticket's status on the GitHub Project board to the configured `in_progress` column when the user clicks "Start". This uses the GitHub GraphQL mutation `updateProjectV2ItemFieldValue`.
+
+#### Scenario: Ticket moved to In Progress
+- **WHEN** the user clicks "Start" on a queued ticket
+- **THEN** the ticket is moved to the "In Progress" column on the GitHub Project board
+
+#### Scenario: Move fails gracefully
+- **WHEN** the project board update fails (e.g., permissions, network)
+- **THEN** planning still proceeds — the move is best-effort

@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Runs claude -p with stream-json output, streams progress to stderr,
+# and writes the final text result to stdout.
+#
+# Usage: ./claude-stream.sh "prompt text" [extra-args...]
+set -euo pipefail
+
+PROMPT="$1"
+shift || true
+
+# ============================================================
+# SANDBOX CHECK — refuse to run without sandbox enabled
+# ============================================================
+SANDBOX_ENABLED=false
+
+# Check all possible settings locations for sandbox config
+for SETTINGS_FILE in \
+  "$HOME/.claude/settings.json" \
+  "$HOME/.claude/settings.local.json" \
+  ".claude/settings.json" \
+  ".claude/settings.local.json"; do
+  if [ -f "$SETTINGS_FILE" ]; then
+    SANDBOX_VAL=$(jq -r '.sandbox.enabled // empty' "$SETTINGS_FILE" 2>/dev/null) || true
+    if [ "$SANDBOX_VAL" = "true" ]; then
+      SANDBOX_ENABLED=true
+      break
+    fi
+  fi
+done
+
+# Also check if sandbox was enabled via CLI (check claude config)
+if [ "$SANDBOX_ENABLED" = false ]; then
+  # Try to detect sandbox from claude's own config
+  CLAUDE_CONFIG_DIR="$HOME/.claude"
+  for f in "$CLAUDE_CONFIG_DIR"/settings*.json "$CLAUDE_CONFIG_DIR"/projects/*/settings*.json; do
+    [ -f "$f" ] || continue
+    SANDBOX_VAL=$(jq -r '.sandbox.enabled // empty' "$f" 2>/dev/null) || true
+    if [ "$SANDBOX_VAL" = "true" ]; then
+      SANDBOX_ENABLED=true
+      break
+    fi
+  done
+fi
+
+if [ "$SANDBOX_ENABLED" = false ]; then
+  echo "" >&2
+  echo "================================================================" >&2
+  echo "  WARNING: SANDBOX IS NOT ENABLED!" >&2
+  echo "" >&2
+  echo "  Running --dangerously-skip-permissions without sandbox" >&2
+  echo "  gives Claude unrestricted access to your filesystem" >&2
+  echo "  and network. This is unsafe!" >&2
+  echo "" >&2
+  echo "  To enable sandbox, run: /sandbox in Claude Code" >&2
+  echo "  Or add to ~/.claude/settings.json:" >&2
+  echo '    { "sandbox": { "enabled": true } }' >&2
+  echo "" >&2
+  echo "  Set SKIP_SANDBOX_CHECK=1 to bypass this warning." >&2
+  echo "================================================================" >&2
+  echo "" >&2
+
+  if [ "${SKIP_SANDBOX_CHECK:-}" != "1" ]; then
+    echo '{"status": "error", "error": "Sandbox is not enabled. Enable sandbox before running headless Claude commands. See dashboard logs for details."}'
+    exit 1
+  fi
+fi
+
+FINAL_RESULT=""
+STREAMED=false
+
+while IFS= read -r line; do
+  TYPE=$(echo "$line" | jq -r '.type // empty' 2>/dev/null) || continue
+
+  case "$TYPE" in
+    assistant)
+      # Assistant message with text content — stream it live to stderr
+      TEXT=$(echo "$line" | jq -r '.message.content[]? | select(.type == "text") | .text // empty' 2>/dev/null) || true
+      if [ -n "$TEXT" ]; then
+        printf "%s" "$TEXT" >&2
+        STREAMED=true
+      fi
+      ;;
+    result)
+      # Final result — use for stdout only, don't echo to stderr (already streamed)
+      FINAL_RESULT=$(echo "$line" | jq -r '.result // empty' 2>/dev/null) || true
+      COST=$(echo "$line" | jq -r '.cost_usd // empty' 2>/dev/null) || true
+      DURATION=$(echo "$line" | jq -r '.duration_ms // empty' 2>/dev/null) || true
+      if [ -n "$COST" ]; then
+        echo "" >&2
+        echo "[Cost: \$${COST}, Duration: ${DURATION}ms]" >&2
+      fi
+      ;;
+  esac
+done < <(claude -p "$PROMPT" --output-format stream-json --verbose --dangerously-skip-permissions "$@" 2>&2 || true)
+
+if [ "$STREAMED" = true ]; then
+  echo "" >&2
+fi
+
+# Output the final result to stdout
+echo "$FINAL_RESULT"

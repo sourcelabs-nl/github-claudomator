@@ -1,0 +1,9 @@
+work/
+dashboard/node_modules/
+dashboard/.next/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+.dashboard.pid
+dashboard.log
