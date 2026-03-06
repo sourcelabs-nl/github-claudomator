@@ -63,6 +63,10 @@ The dashboard's runner module SHALL spawn pipeline scripts as child processes, c
 - **WHEN** the user clicks "Implement" on a plan_ready ticket
 - **THEN** the runner spawns `scripts/implement-ticket.sh` with the ticket data and streams output to the ticket's log
 
+#### Scenario: Runner spawns re-assessment
+- **WHEN** the user clicks "Re-assess" on a needs_clarification ticket
+- **THEN** the runner spawns `scripts/assess-ticket.sh` with the ticket data and streams output to the ticket's log
+
 ### Requirement: Per-ticket log streaming
 The runner SHALL write stdout/stderr chunks from pipeline scripts to the `ticket_logs` database table as they arrive. The dashboard SHALL expose a `GET /api/logs?ticket_id=X&after=Y` endpoint for incremental log fetching. Logs are cleared when a new pipeline stage starts for a ticket.
 
@@ -71,7 +75,7 @@ The runner SHALL write stdout/stderr chunks from pipeline scripts to the `ticket
 - **THEN** each chunk is inserted into the `ticket_logs` table with the ticket ID and stream type (stdout/stderr)
 
 #### Scenario: Logs cleared on new stage
-- **WHEN** a new pipeline stage starts for a ticket (planning or implementation)
+- **WHEN** a new pipeline stage starts for a ticket (assessment, planning, or implementation)
 - **THEN** previous log entries for that ticket are deleted
 
 #### Scenario: Incremental log fetching

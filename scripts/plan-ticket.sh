@@ -53,14 +53,32 @@ git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>
 }
 cd "$WORKTREE_DIR"
 
+# Download any screenshots from the issue body
+IMAGE_DIR=$(echo "$BODY" | "$SCRIPT_DIR/download-images.sh") || true
+
+IMAGE_PROMPT=""
+if [ -n "$IMAGE_DIR" ]; then
+  FILES=$(ls "$IMAGE_DIR"/ 2>/dev/null) || true
+  if [ -n "$FILES" ]; then
+    IMAGE_PROMPT="
+
+The issue contains screenshots. IMPORTANT: Use the Read tool to view each image file before planning:
+$(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
+"
+  fi
+fi
+
 # Run Claude Code headless with /opsx:ff
 PROMPT="IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing acceptance criteria, missing technical context, or has insufficient detail to produce a confident plan — you MUST STOP IMMEDIATELY. Do NOT guess or make assumptions. Instead, output ONLY a JSON object (no markdown, no code fences) listing the specific questions that need answers:
 {\"status\": \"needs_clarification\", \"questions\": [\"Question 1\", \"Question 2\"]}
-
+${IMAGE_PROMPT}
 Only if the ticket is fully clear and you can confidently plan it, proceed with: /opsx:ff ${CHANGE_NAME} — ${TITLE}. ${BODY}"
 echo "Starting Claude Code planning..." >&2
 RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Claude Code finished." >&2
+
+# Clean up downloaded images
+[ -n "$IMAGE_DIR" ] && rm -rf "$IMAGE_DIR"
 
 if [ -z "$RESULT" ]; then
   jq -n '{"status": "error", "error": "Claude produced no output"}'

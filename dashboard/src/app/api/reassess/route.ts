@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTicketById, updateTicketState, addNotification } from "@/lib/db";
+import { getTicketById, updateTicketState, addNotification, clearTicketLogs } from "@/lib/db";
 import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, postIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
@@ -28,13 +28,14 @@ export async function POST(req: NextRequest) {
 
   updateTicketState(ticket.id, "assessing");
   addNotification(ticket.id, "assessing", `Re-assessing ticket #${ticket.issue_number}`);
+  clearTicketLogs(ticket.id);
 
   const assessResult = await runScript("assess-ticket.sh", [
     String(issue.number),
     issue.title,
     issue.body,
     JSON.stringify(issue.comments),
-  ], { REPO: config.target.repo });
+  ], { REPO: config.target.repo }, ticket.id);
 
   let assessment;
   try {

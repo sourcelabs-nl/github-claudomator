@@ -12,6 +12,23 @@ unset CLAUDECODE 2>/dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# Download any screenshots from the issue body and comments
+ALL_TEXT="${BODY}
+${COMMENTS}"
+IMAGE_DIR=$(echo "$ALL_TEXT" | "$SCRIPT_DIR/download-images.sh") || true
+
+IMAGE_PROMPT=""
+if [ -n "$IMAGE_DIR" ]; then
+  FILES=$(ls "$IMAGE_DIR"/ 2>/dev/null) || true
+  if [ -n "$FILES" ]; then
+    IMAGE_PROMPT="
+
+The issue contains screenshots. IMPORTANT: Use the Read tool to view each image file before making your assessment:
+$(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
+"
+  fi
+fi
+
 PROMPT="You are evaluating a GitHub issue for clarity. Determine if it has enough information to plan and implement.
 
 Evaluate against these criteria:
@@ -25,7 +42,7 @@ Body:
 ${BODY}
 
 Comments:
-${COMMENTS}
+${COMMENTS}${IMAGE_PROMPT}
 
 Respond with ONLY a JSON object (no markdown, no code fences):
 - If clear: {\"status\": \"clear\", \"summary\": \"<brief summary of what needs to be done>\"}
@@ -35,6 +52,9 @@ Respond with ONLY a JSON object (no markdown, no code fences):
 echo "Starting Claude Code assessment..." >&2
 RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Claude Code finished." >&2
+
+# Clean up downloaded images
+[ -n "$IMAGE_DIR" ] && rm -rf "$IMAGE_DIR"
 
 # Try to extract JSON from the result
 if echo "$RESULT" | jq . >/dev/null 2>&1; then

@@ -129,6 +129,17 @@ The dashboard SHALL display a collapsible log panel directly below each ticket t
 - **WHEN** new log output arrives while the panel is expanded
 - **THEN** the log container scrolls internally to show the latest output without scrolling the page
 
+### Requirement: Ticket list sorted by actionable state
+The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, pr_created, blocked, rejected). Within the same state, newer tickets appear first.
+
+#### Scenario: Assessed tickets at top
+- **WHEN** the dashboard displays tickets
+- **THEN** tickets in `assessed` and `plan_ready` states appear before tickets in other states
+
+#### Scenario: Same-state sorting by recency
+- **WHEN** multiple tickets share the same state
+- **THEN** they are sorted by most recently updated first
+
 ### Requirement: Clickable issue links
 The ticket's issue number SHALL be a clickable link that opens the GitHub issue in a new tab, both in the ticket list and in the detail panel header.
 

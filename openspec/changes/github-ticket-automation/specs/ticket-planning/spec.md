@@ -22,6 +22,17 @@ The system SHALL invoke Claude Code in headless mode (`claude -p`) from the tick
 - **WHEN** Claude Code cannot produce artifacts
 - **THEN** the ticket state is set to `needs_clarification` with details
 
+### Requirement: Include issue screenshots in planning
+The system SHALL extract image URLs from the issue body (markdown image syntax), download them to a temporary directory, and instruct Claude to read them during planning. Images are cleaned up after planning completes and are never committed to the repository.
+
+#### Scenario: Issue with screenshots
+- **WHEN** an issue body contains markdown images (`![...](url)`)
+- **THEN** the images are downloaded to a temp directory and Claude is instructed to view them before planning
+
+#### Scenario: Images not committed
+- **WHEN** images are downloaded for planning
+- **THEN** they are stored in a temp directory outside the worktree and cleaned up after Claude finishes
+
 ### Requirement: Create draft PR with plan artifacts
 The system SHALL commit the OpenSpec artifacts, push the branch, and create a draft PR on GitHub. The PR body SHALL explain how to review the plan by pointing to the proposal, design, tasks, and specs files.
 

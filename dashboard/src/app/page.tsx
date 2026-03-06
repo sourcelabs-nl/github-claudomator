@@ -46,6 +46,29 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
 const isActiveState = (state: string) =>
   ["planning", "implementing", "assessing"].includes(state);
 
+const STATE_SORT_ORDER: Record<string, number> = {
+  assessed: 0,
+  plan_ready: 1,
+  needs_clarification: 2,
+  assessing: 3,
+  planning: 4,
+  implementing: 5,
+  queued: 6,
+  approved: 7,
+  pr_created: 8,
+  blocked: 9,
+  rejected: 10,
+};
+
+function sortTickets(tickets: Ticket[]): Ticket[] {
+  return [...tickets].sort((a, b) => {
+    const orderA = STATE_SORT_ORDER[a.state] ?? 99;
+    const orderB = STATE_SORT_ORDER[b.state] ?? 99;
+    if (orderA !== orderB) return orderA - orderB;
+    return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+  });
+}
+
 function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [collapsed, setCollapsed] = useState(!isActiveState(state));
@@ -283,7 +306,7 @@ export default function Home() {
             <p className="text-gray-500">No tickets yet. Click &quot;Import Tickets&quot; to start.</p>
           ) : (
             <div className="space-y-2">
-              {tickets.map((ticket) => (
+              {sortTickets(tickets).map((ticket) => (
                 <div
                   key={ticket.id}
                   onClick={() => setSelectedTicket(ticket)}

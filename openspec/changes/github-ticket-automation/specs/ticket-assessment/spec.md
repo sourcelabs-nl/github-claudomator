@@ -18,6 +18,21 @@ The system SHALL evaluate tickets against: (1) has clear acceptance criteria or 
 - **WHEN** a ticket has no acceptance criteria or expected behavior
 - **THEN** the assessment returns `needs_clarification` with a question asking for acceptance criteria
 
+### Requirement: Include issue screenshots in assessment
+The system SHALL extract image URLs from the issue body and comments (markdown image syntax), download them to a temporary directory, and instruct Claude to read them during assessment. Images are cleaned up after the assessment completes and are never committed to the repository.
+
+#### Scenario: Issue with screenshots
+- **WHEN** an issue body or comment contains markdown images (`![...](url)`)
+- **THEN** the images are downloaded to a temp directory and Claude is instructed to view them before assessing
+
+#### Scenario: Issue without screenshots
+- **WHEN** an issue contains no markdown images
+- **THEN** the assessment proceeds normally without image references
+
+#### Scenario: Image download failure
+- **WHEN** an image URL fails to download
+- **THEN** that image is skipped and the assessment proceeds with the remaining images
+
 ### Requirement: Post assessment results to GitHub
 The system SHALL post assessment questions as a comment on the GitHub issue when the ticket needs clarification.
 
