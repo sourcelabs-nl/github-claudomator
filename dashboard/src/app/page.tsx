@@ -127,7 +127,7 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
       {!collapsed && (
         <pre ref={logContainerRef} className="mt-2 text-xs font-mono whitespace-pre-wrap text-gray-300 bg-black p-3 rounded h-48 overflow-y-auto">
           {logs.map((l) => (
-            <span key={l.id} className={l.stream === "stderr" ? "text-yellow-400" : ""}>
+            <span key={l.id} className={l.stream === "stderr" ? "text-yellow-400" : l.stream === "hook" ? "text-cyan-400" : ""}>
               {l.content}
             </span>
           ))}

@@ -147,3 +147,45 @@ The dashboard SHALL store and display the implementation summary (Claude's outpu
 #### Scenario: Implementation summary shown
 - **WHEN** a ticket reaches `pr_created` state
 - **THEN** the detail panel shows an "Implementation Summary" section with Claude's output from the implementation run
+
+### Requirement: Structured tool-use observability via HTTP hooks
+The dashboard SHALL receive structured tool-use events from Claude Code via an HTTP hook endpoint at `POST /api/hooks`. These events provide real-time insight into what Claude is doing (which files it edits, which commands it runs) beyond raw stdout/stderr text.
+
+#### Scenario: Hook endpoint receives PostToolUse events
+- **WHEN** Claude Code completes a tool use during a pipeline run
+- **THEN** it POSTs a structured event (containing `tool_name`, `tool_input`, `cwd`, `session_id`) to `http://localhost:3000/api/hooks`
+
+#### Scenario: Ticket correlation via worktree path
+- **WHEN** the hook endpoint receives an event
+- **THEN** it extracts the issue number from the `cwd` field by matching the worktree path pattern `work/worktrees/issue-{N}-{name}/`
+- **AND** looks up the corresponding ticket in the database
+
+#### Scenario: Non-automation sessions are ignored
+- **WHEN** the hook endpoint receives an event whose `cwd` does not match a worktree pattern
+- **THEN** it returns 200 OK and does not create a log entry
+
+#### Scenario: Tool events are formatted as human-readable summaries
+- **WHEN** a tool event is received
+- **THEN** it is formatted based on `tool_name`:
+  - `Edit`/`Write` → `"Edited <file_path>"`
+  - `Read` → `"Read <file_path>"`
+  - `Bash` → `"Ran: <command>"`
+  - `Glob` → `"Searched: <pattern>"`
+  - `Grep` → `"Grep: <pattern>"`
+  - Other tools → `"<tool_name>"`
+
+#### Scenario: Hook events stored as ticket logs
+- **WHEN** a tool event is correlated to a ticket
+- **THEN** it is stored as a `ticket_log` entry with `stream: "hook"`
+
+#### Scenario: Hook events visually distinct in log panel
+- **WHEN** hook log entries are displayed in the log panel
+- **THEN** they appear in cyan to differentiate from stdout (default) and stderr (yellow)
+- **AND** they appear inline with text logs in chronological order
+
+### Requirement: HTTP hook configuration
+The project SHALL configure a `PostToolUse` HTTP hook in `.claude/settings.json` pointing at the dashboard endpoint with a short timeout (5s) to avoid slowing down Claude.
+
+#### Scenario: Hook configured in project settings
+- **WHEN** Claude Code runs in this project
+- **THEN** `.claude/settings.json` contains a `PostToolUse` HTTP hook targeting `http://localhost:3000/api/hooks` with a 5-second timeout

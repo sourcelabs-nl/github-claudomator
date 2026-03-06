@@ -1,25 +1,52 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, updateTicketState, addNotification, type TicketState } from "@/lib/db";
+import { getDb, appendTicketLog } from "@/lib/db";
+
+const WORKTREE_PATTERN = /\/work\/worktrees\/issue-(\d+)-/;
+
+function formatToolEvent(toolName: string, toolInput: Record<string, unknown>): string {
+  switch (toolName) {
+    case "Edit":
+    case "Write":
+      return `Edited ${toolInput.file_path ?? "unknown file"}`;
+    case "Read":
+      return `Read ${toolInput.file_path ?? "unknown file"}`;
+    case "Bash":
+      return `Ran: ${toolInput.command ?? "unknown command"}`;
+    case "Glob":
+      return `Searched: ${toolInput.pattern ?? "unknown pattern"}`;
+    case "Grep":
+      return `Grep: ${toolInput.pattern ?? "unknown pattern"}`;
+    default:
+      return `${toolName}`;
+  }
+}
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
-  const { issue_number, repo, state, plan_summary, questions, pr_url, message } = body;
+  const { tool_name, tool_input, cwd } = body;
 
-  if (!issue_number || !state) {
-    return NextResponse.json({ error: "issue_number and state are required" }, { status: 400 });
+  if (!cwd || !tool_name) {
+    return NextResponse.json({ ok: true });
   }
+
+  const match = WORKTREE_PATTERN.exec(cwd);
+  if (!match) {
+    return NextResponse.json({ ok: true });
+  }
+
+  const issueNumber = parseInt(match[1], 10);
 
   const db = getDb();
   const ticket = db
-    .prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?")
-    .get(issue_number, repo ?? "") as { id: number } | undefined;
+    .prepare("SELECT id FROM tickets WHERE issue_number = ?")
+    .get(issueNumber) as { id: number } | undefined;
 
   if (!ticket) {
-    return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+    return NextResponse.json({ ok: true });
   }
 
-  updateTicketState(ticket.id, state as TicketState, { plan_summary, questions, pr_url });
-  addNotification(ticket.id, state, message ?? `Ticket #${issue_number} moved to ${state}`);
+  const summary = formatToolEvent(tool_name, tool_input ?? {});
+  appendTicketLog(ticket.id, "hook", summary + "\n");
 
   return NextResponse.json({ ok: true });
 }

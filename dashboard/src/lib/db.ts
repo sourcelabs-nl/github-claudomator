@@ -137,7 +137,7 @@ export interface TicketLog {
   created_at: string;
 }
 
-export function appendTicketLog(ticketId: number, stream: "stdout" | "stderr", content: string): void {
+export function appendTicketLog(ticketId: number, stream: "stdout" | "stderr" | "hook", content: string): void {
   getDb().prepare("INSERT INTO ticket_logs (ticket_id, stream, content) VALUES (?, ?, ?)").run(ticketId, stream, content);
 }
 

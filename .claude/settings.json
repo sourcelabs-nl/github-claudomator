@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "http",
+            "url": "http://localhost:3000/api/hooks",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

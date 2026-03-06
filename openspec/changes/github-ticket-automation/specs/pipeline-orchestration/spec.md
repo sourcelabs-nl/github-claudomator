@@ -98,6 +98,10 @@ Valid states: queued, assessing, assessed, needs_clarification, planning, plan_r
 - **WHEN** a pipeline script produces stdout/stderr
 - **THEN** a row is inserted into the `ticket_logs` table
 
+#### Scenario: Log entry created on hook event
+- **WHEN** Claude Code completes a tool use and the HTTP hook fires
+- **THEN** a row is inserted into the `ticket_logs` table with `stream = 'hook'`
+
 ### Requirement: Robust JSON parsing of script output
 The dashboard API routes SHALL extract the last JSON object from script stdout, since git and gh CLI output may precede the final JSON result from `jq`. The parsing uses `lastIndexOf("\n{")` to find the last JSON block rather than parsing all of stdout.
 
