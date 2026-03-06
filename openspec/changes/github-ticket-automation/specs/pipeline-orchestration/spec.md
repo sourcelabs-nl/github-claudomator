@@ -1,14 +1,14 @@
 ## ADDED Requirements
 
-### Requirement: Manual-first pipeline
-All processing SHALL be user-initiated. Importing tickets only adds them as `queued`. The user MUST explicitly click "Start" to begin planning. The user MUST explicitly click "Implement" to begin implementation. No automated processing SHALL occur without user action.
+### Requirement: Auto-assess, manual-plan pipeline
+Importing tickets SHALL automatically trigger assessment. The user MUST explicitly click "Start" on an `assessed` ticket to begin planning. The user MUST explicitly click "Implement" to begin implementation.
 
-#### Scenario: Imported tickets stay queued
-- **WHEN** tickets are imported via "Import Tickets" or "Add Ticket"
-- **THEN** they remain in `queued` state until the user clicks "Start"
+#### Scenario: Imported tickets are auto-assessed
+- **WHEN** tickets are imported via "Import Tickets"
+- **THEN** each new ticket is automatically assessed, transitioning through `queued` → `assessing` → `assessed` (or `needs_clarification`)
 
 #### Scenario: Planning requires explicit start
-- **WHEN** a ticket is in `queued` state
+- **WHEN** a ticket is in `assessed` state
 - **THEN** planning only begins when the user clicks "Start"
 
 #### Scenario: Implementation requires explicit approval
@@ -56,7 +56,7 @@ All `claude -p` invocations MUST have sandbox enabled in the Claude Code setting
 The dashboard's runner module SHALL spawn pipeline scripts as child processes, capturing stdout/stderr. The runner SHALL accept an optional `ticketId` parameter to stream output chunks to the `ticket_logs` database table in real-time.
 
 #### Scenario: Runner spawns planning
-- **WHEN** the user clicks "Start" on a queued ticket
+- **WHEN** the user clicks "Start" on an assessed ticket
 - **THEN** the runner spawns `scripts/plan-ticket.sh` with the ticket data and streams output to the ticket's log
 
 #### Scenario: Runner spawns implementation
@@ -84,7 +84,7 @@ The system SHALL maintain a SQLite database with:
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: queued, assessing, planning, needs_clarification, plan_ready, approved, implementing, pr_created, blocked, rejected.
+Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, pr_created, blocked, rejected.
 
 #### Scenario: Ticket record created on import
 - **WHEN** a new ticket is imported

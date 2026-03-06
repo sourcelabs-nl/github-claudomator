@@ -1,35 +1,44 @@
 ## ADDED Requirements
 
-### Requirement: Import tickets from GitHub without processing
-The dashboard SHALL provide an "Import Tickets" button that fetches all tickets from the configured GitHub Project board's "Ready" column and adds them to the dashboard in a `queued` state. No assessment, planning, or other processing SHALL occur during import.
+### Requirement: Import tickets from GitHub with auto-assessment
+The dashboard SHALL provide an "Import Tickets" button that fetches all tickets from the configured GitHub Project board's "Ready" column, adds them to the dashboard in a `queued` state, and automatically triggers assessment for each new ticket. Tickets transition through `queued` → `assessing` → `assessed` (or `needs_clarification`) without user intervention.
 
 #### Scenario: User imports tickets
 - **WHEN** the user clicks "Import Tickets"
 - **THEN** all issues from the "Ready" column are added to the dashboard with state `queued`
 - **AND** already-imported tickets are skipped
+- **AND** each new ticket is automatically assessed sequentially
+
+#### Scenario: Auto-assessment succeeds
+- **WHEN** a newly imported ticket is assessed as clear
+- **THEN** the ticket transitions to `assessed` state with an assessment summary
+
+#### Scenario: Auto-assessment needs clarification
+- **WHEN** a newly imported ticket is assessed as unclear
+- **THEN** the ticket transitions to `needs_clarification` state
+- **AND** questions are posted as a GitHub issue comment
 
 #### Scenario: Add single ticket
 - **WHEN** the user enters an issue number and clicks "Add Ticket"
 - **THEN** that single issue is fetched from the "Ready" column and added with state `queued`
-- **AND** no processing is triggered
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (queued, planning, needs_clarification, plan_ready, implementing, pr_created, blocked, rejected) and relevant details.
+The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, pr_created, blocked, rejected) and relevant details.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
 - **THEN** they see a list of all tracked tickets with their issue number, title, current state, and timestamp of last update
 
-### Requirement: Manual approval before processing
-The dashboard SHALL require explicit user action to start processing a ticket. A "Start" button SHALL be shown on tickets in the `queued` state. No automated processing SHALL occur without user initiation.
+### Requirement: Manual approval before planning
+The dashboard SHALL require explicit user action to start planning. A "Start" button SHALL be shown on tickets in the `assessed` state. Planning does not begin until the user clicks "Start".
 
-#### Scenario: User starts planning for a queued ticket
-- **WHEN** the user clicks "Start" on a ticket in `queued` state
+#### Scenario: User starts planning for an assessed ticket
+- **WHEN** the user clicks "Start" on a ticket in `assessed` state
 - **THEN** the ticket state changes to `planning` and the planning pipeline is triggered
 
-#### Scenario: Queued ticket is not processed automatically
-- **WHEN** a ticket is imported with state `queued`
-- **THEN** it remains in `queued` state until the user explicitly clicks "Start"
+#### Scenario: Assessed ticket is not planned automatically
+- **WHEN** a ticket reaches `assessed` state after auto-assessment
+- **THEN** it remains in `assessed` state until the user explicitly clicks "Start"
 
 ### Requirement: Review plan via draft PR
 The dashboard SHALL show a "Review Plan PR" link for tickets in `plan_ready` state, pointing to the draft PR on GitHub that contains the OpenSpec artifacts.
@@ -58,6 +67,7 @@ The dashboard SHALL provide a "Re-assess" button for tickets in `needs_clarifica
 #### Scenario: User triggers re-assessment
 - **WHEN** the user clicks "Re-assess" on a ticket in `needs_clarification` state
 - **THEN** the assessment runs again including any new comments on the GitHub issue
+- **AND** on success, the ticket transitions to `assessed` (not directly to planning)
 
 ### Requirement: Reset dashboard
 The dashboard SHALL provide a "Reset" button that clears all tickets and notifications from the database.

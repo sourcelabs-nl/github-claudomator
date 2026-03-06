@@ -58,38 +58,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ state: "needs_clarification" });
   }
 
-  // Clear — proceed to planning
-  updateTicketState(ticket.id, "planning");
-  addNotification(ticket.id, "planning", `Planning ticket #${ticket.issue_number}`);
+  // Clear — mark as assessed
+  const summary = assessment.summary ?? "";
+  updateTicketState(ticket.id, "assessed", { plan_summary: summary });
+  addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
 
-  const planResult = await runScript("plan-ticket.sh", [
-    String(issue.number),
-    issue.title,
-    issue.body,
-  ], { REPO: config.target.repo });
-
-  let plan;
-  try {
-    plan = JSON.parse(planResult.stdout.trim());
-  } catch {
-    updateTicketState(ticket.id, "blocked", { questions: `Planning failed: ${planResult.stderr}` });
-    addNotification(ticket.id, "blocked", `Planning failed for #${ticket.issue_number}`);
-    return NextResponse.json({ error: "Planning failed" }, { status: 500 });
-  }
-
-  if (plan.status === "has_doubts") {
-    const doubtsText = plan.doubts.join("\n");
-    updateTicketState(ticket.id, "needs_clarification", { questions: doubtsText });
-    addNotification(ticket.id, "needs_clarification", `Planning raised doubts for #${ticket.issue_number}`);
-    return NextResponse.json({ state: "needs_clarification" });
-  }
-
-  updateTicketState(ticket.id, "plan_ready", { plan_summary: plan.summary });
-  addNotification(ticket.id, "plan_ready", `Plan ready for #${ticket.issue_number}`);
-
-  try {
-    postIssueComment(config.target.repo, issue.number, `## Automation: Plan Ready\n\n${plan.summary}\n\n_Awaiting approval on the dashboard._`);
-  } catch { /* best effort */ }
-
-  return NextResponse.json({ state: "plan_ready" });
+  return NextResponse.json({ state: "assessed" });
 }

@@ -15,7 +15,7 @@ Each ticket gets its own git worktree for isolation. The dashboard shows real-ti
 
 ### Ticket States
 
-`queued` → `planning` → `plan_ready` → `approved` → `implementing` → `pr_created`
+`queued` → `assessing` → `assessed` → `planning` → `plan_ready` → `approved` → `implementing` → `pr_created`
 
 At any point a ticket can move to `needs_clarification` or `blocked`, with questions posted as GitHub issue comments.
 

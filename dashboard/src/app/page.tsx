@@ -32,6 +32,7 @@ interface LogEntry {
 const STATE_BADGES: Record<string, { label: string; color: string }> = {
   queued: { label: "Queued", color: "bg-gray-500" },
   assessing: { label: "Assessing", color: "bg-blue-600" },
+  assessed: { label: "Assessed", color: "bg-teal-600" },
   needs_clarification: { label: "Needs Clarification", color: "bg-yellow-600" },
   planning: { label: "Planning", color: "bg-purple-600" },
   plan_ready: { label: "Plan Ready", color: "bg-green-600" },
@@ -318,7 +319,7 @@ export default function Home() {
 
                   {/* Inline actions */}
                   <div className="mt-3 flex gap-2">
-                    {ticket.state === "queued" && (
+                    {ticket.state === "assessed" && (
                       <button
                         onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
                         disabled={actionInProgress === ticket.id}
@@ -419,7 +420,7 @@ export default function Home() {
                 {selectedTicket.plan_summary && (
                   <div>
                     <span className="text-sm text-gray-400">
-                      {selectedTicket.state === "pr_created" ? "Implementation Summary" : "Plan Summary"}
+                      {selectedTicket.state === "assessed" ? "Assessment Summary" : selectedTicket.state === "pr_created" ? "Implementation Summary" : "Plan Summary"}
                     </span>
                     <pre className="mt-1 text-sm whitespace-pre-wrap text-gray-300 bg-gray-800 p-3 rounded">
                       {selectedTicket.plan_summary}

@@ -48,6 +48,7 @@ export function getDb(): Database.Database {
 export type TicketState =
   | "queued"
   | "assessing"
+  | "assessed"
   | "needs_clarification"
   | "planning"
   | "plan_ready"

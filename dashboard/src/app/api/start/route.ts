@@ -10,8 +10,8 @@ export async function POST(req: NextRequest) {
 
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  if (ticket.state !== "queued") {
-    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', not 'queued'` }, { status: 400 });
+  if (ticket.state !== "assessed") {
+    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', not 'assessed'` }, { status: 400 });
   }
 
   const config = getConfig();
