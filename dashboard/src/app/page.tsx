@@ -699,7 +699,7 @@ export default function Home() {
   }
 
   return (
-    <main className="p-8 max-w-7xl mx-auto">
+    <main className="p-8 max-w-[1920px] mx-auto">
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-bold">Automation Dashboard</h1>
         <div className="flex items-center gap-3">
@@ -816,7 +816,7 @@ export default function Home() {
                           {actionInProgress === ticket.id ? "Re-assessing..." : "Provide Feedback"}
                         </button>
                         <TicketMenu items={[
-                          { label: "Re-assess without feedback", onClick: () => handleReassess(ticket.id) },
+                          { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
                         ]} />
                       </>
                     )}
