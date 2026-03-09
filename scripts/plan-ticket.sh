@@ -80,7 +80,8 @@ PROMPT="IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing
 ${IMAGE_PROMPT}
 Only if the ticket is fully clear and you can confidently plan it, proceed with: /opsx:ff ${CHANGE_NAME} — ${TITLE}. ${BODY}"
 echo "Starting Claude Code planning..." >&2
-RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
+echo "Working directory: $(pwd)" >&2
+RESULT=$(cd "$WORKTREE_DIR" && "$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Claude Code finished." >&2
 
 # Clean up downloaded images
@@ -101,7 +102,8 @@ fi
 # Check if the openspec artifacts were created
 CHANGE_DIR="$WORKTREE_DIR/openspec/changes/$CHANGE_NAME"
 if [ -d "$CHANGE_DIR" ] && [ -f "$CHANGE_DIR/tasks.md" ]; then
-  # Commit the plan artifacts
+  # Commit the plan artifacts (ensure we're in the worktree)
+  cd "$WORKTREE_DIR"
   git add openspec/ 2>&1 >&2
   git commit -m "plan: add OpenSpec artifacts for #${ISSUE_NUMBER} — ${TITLE}" 2>&1 >&2 || true
 

@@ -1,6 +1,8 @@
 work/
+.idea/
 dashboard/node_modules/
 dashboard/.next/
+dashboard/tsconfig.tsbuildinfo
 *.db
 *.db-shm
 *.db-wal

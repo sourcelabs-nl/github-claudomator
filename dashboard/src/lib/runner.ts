@@ -1,8 +1,11 @@
-import { spawn } from "child_process";
+import { spawn, ChildProcess } from "child_process";
 import path from "path";
 import { appendTicketLog } from "./db";
 
 const SCRIPTS_DIR = path.join(process.cwd(), "..", "scripts");
+
+// Track running processes by ticket ID
+const runningProcesses = new Map<number, ChildProcess>();
 
 export interface RunResult {
   exitCode: number;
@@ -22,7 +25,12 @@ export function runScript(
       cwd: path.join(process.cwd(), ".."),
       env: { ...process.env, ...env },
       stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
     });
+
+    if (ticketId) {
+      runningProcesses.set(ticketId, child);
+    }
 
     let stdout = "";
     let stderr = "";
@@ -44,11 +52,29 @@ export function runScript(
     });
 
     child.on("close", (code) => {
+      if (ticketId) runningProcesses.delete(ticketId);
       resolve({ exitCode: code ?? 1, stdout, stderr });
     });
 
     child.on("error", (err) => {
+      if (ticketId) runningProcesses.delete(ticketId);
       resolve({ exitCode: 1, stdout, stderr: stderr + "\n" + err.message });
     });
   });
+}
+
+export function interruptScript(ticketId: number): boolean {
+  const child = runningProcesses.get(ticketId);
+  if (!child) return false;
+  // Kill the entire process group to catch child processes (e.g. claude)
+  try {
+    process.kill(-child.pid!, "SIGTERM");
+  } catch {
+    child.kill("SIGTERM");
+  }
+  return true;
+}
+
+export function isRunning(ticketId: number): boolean {
+  return runningProcesses.has(ticketId);
 }

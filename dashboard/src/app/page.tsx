@@ -676,6 +676,17 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  async function handleInterrupt(id: number) {
+    setActionInProgress(id);
+    await fetch("/api/interrupt", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    await fetchData();
+    setActionInProgress(null);
+  }
+
   async function handleArchive(id: number) {
     setActionInProgress(id);
     await fetch("/api/archive", {
@@ -838,6 +849,15 @@ export default function Home() {
                           { label: "Restart", onClick: () => handleRestart(ticket.id) },
                         ]} />
                       </>
+                    )}
+                    {isActiveState(ticket.state) && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleInterrupt(ticket.id); }}
+                        disabled={actionInProgress === ticket.id}
+                        className="px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+                      >
+                        {actionInProgress === ticket.id ? "Interrupting..." : "Interrupt"}
+                      </button>
                     )}
                     {ticket.state === "pr_created" && (
                       <>

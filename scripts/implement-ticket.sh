@@ -31,15 +31,34 @@ if [ ! -d "$WORKTREE_DIR" ]; then
 fi
 
 cd "$WORKTREE_DIR"
+
+# Verify this is actually a git worktree (not just an empty directory)
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo '{"status": "error", "error": "Worktree directory exists but is not a valid git worktree. Restart the ticket to recreate it."}'
+  exit 1
+fi
+
+# Verify we're in the right repo (not the automation repo)
+WORKTREE_REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)")
+if [ "$WORKTREE_REPO" = "automation" ]; then
+  echo '{"status": "error", "error": "Worktree resolves to the automation repo instead of the target repo. Restart the ticket to recreate it."}'
+  exit 1
+fi
+
 git pull 2>&1 >&2 || true
 
 # Run Claude Code headless with /opsx:apply
+# Ensure we're in the worktree for all claude and git operations
+cd "$WORKTREE_DIR"
+echo "Working directory: $(pwd)" >&2
+
 PROMPT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disable or bypass the sandbox. If a command fails due to sandbox restrictions, report the failure — do not work around it by disabling security measures. Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results. Then proceed with: /opsx:apply ${CHANGE_NAME} — After completing all tasks: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing."
 echo "Starting Claude Code implementation..." >&2
-RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
+RESULT=$(cd "$WORKTREE_DIR" && "$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Implementation finished." >&2
 
-# Commit implementation before verify
+# Commit implementation before verify (ensure we're still in worktree)
+cd "$WORKTREE_DIR"
 git add -A 2>&1 >&2
 git commit -m "impl: implement #${ISSUE_NUMBER} — ${TITLE}" 2>&1 >&2 || true
 
@@ -47,6 +66,7 @@ git commit -m "impl: implement #${ISSUE_NUMBER} — ${TITLE}" 2>&1 >&2 || true
 MAX_VERIFY_ATTEMPTS=2
 for attempt in $(seq 1 $MAX_VERIFY_ATTEMPTS); do
   echo "Verifying implementation (attempt ${attempt}/${MAX_VERIFY_ATTEMPTS})..." >&2
+  cd "$WORKTREE_DIR"
   VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "When verifying, fix ALL issues you find — including minor, cosmetic, and non-blocking ones (e.g. misleading translation keys, naming inconsistencies, missing edge cases). Do not leave suggestions for later. /opsx:verify ${CHANGE_NAME}") || true
   echo "Verification finished." >&2
 
@@ -62,6 +82,7 @@ for attempt in $(seq 1 $MAX_VERIFY_ATTEMPTS); do
 done
 
 # Archive the change
+cd "$WORKTREE_DIR"
 echo "Archiving change..." >&2
 "$SCRIPT_DIR/claude-stream.sh" "/opsx:archive ${CHANGE_NAME}" >/dev/null || true
 if ! git diff --quiet || ! git diff --cached --quiet; then
@@ -71,6 +92,7 @@ fi
 echo "Archive complete." >&2
 
 # Push and mark PR as ready for review
+cd "$WORKTREE_DIR"
 git pull --rebase 2>&1 >&2 || true
 git push 2>&1 >&2 || true
 gh pr ready "$BRANCH_NAME" --repo "$REPO" 2>&1 >&2 || true
