@@ -259,6 +259,7 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
   const [collapsed, setCollapsed] = useState(true);
   const [hasAnyLogs, setHasAnyLogs] = useState(isActiveState(state));
   const lastLogIdRef = useRef(0);
+  const [refreshCounter, setRefreshCounter] = useState(0);
 
   // Check if logs exist (lightweight — only for non-active tickets)
   useEffect(() => {
@@ -288,7 +289,7 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
           lastLogIdRef.current = entries[entries.length - 1].id;
         }
       });
-  }, [ticketId, collapsed]);
+  }, [ticketId, collapsed, refreshCounter]);
 
   // Poll for new logs while expanded and active
   useEffect(() => {
@@ -337,15 +338,31 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
             <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
           </svg>
           <span className="ml-2 text-xs font-medium text-gray-500 dark:text-gray-400">Output Log</span>
-          {isLive && (
-            <span className="ml-auto flex items-center gap-1.5">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
-              </span>
-              <span className="text-[10px] font-medium text-green-500 dark:text-green-400">LIVE</span>
-            </span>
-          )}
+          <span className="ml-auto flex items-center gap-1.5">
+            {isLive && (
+              <>
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
+                </span>
+                <span className="text-[10px] font-medium text-green-500 dark:text-green-400">LIVE</span>
+              </>
+            )}
+            {!collapsed && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setRefreshCounter((c) => c + 1);
+                }}
+                className="ml-1 p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                title="Refresh logs"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
+                </svg>
+              </button>
+            )}
+          </span>
         </button>
         {!collapsed && (
           <pre
@@ -733,6 +750,7 @@ export default function Home() {
               {isAction(ticket.id, "archive") ? "Archiving..." : "Archive"}
             </button>
             <TicketMenu items={[
+              { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
               { label: "Re-implement", onClick: () => handleRetry(ticket.id) },
               { label: "Restart", onClick: () => handleRestart(ticket.id) },
             ]} />
@@ -961,6 +979,11 @@ export default function Home() {
                   >
                     {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
                   </span>
+                  {selectedTicket.state === "blocked" && selectedTicket.questions && (
+                    <svg title={selectedTicket.questions} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                    </svg>
+                  )}
                 </div>
                 <button
                   onClick={() => setSelectedTicket(null)}
@@ -972,14 +995,6 @@ export default function Home() {
               <div className="mb-4">
                 {renderTicketActions(selectedTicket)}
               </div>
-              {selectedTicket.state === "blocked" && selectedTicket.questions && (
-                <div className="mb-4 flex items-start gap-3 p-3 rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950">
-                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-red-500 shrink-0 mt-0.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
-                  </svg>
-                  <p className="text-sm text-red-600 dark:text-red-300 whitespace-pre-wrap">{selectedTicket.questions}</p>
-                </div>
-              )}
               <div className="p-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
                 <div>
                   <span className="text-sm text-gray-500 dark:text-gray-400">Title</span>
