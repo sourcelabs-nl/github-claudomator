@@ -349,18 +349,21 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
               </>
             )}
             {!collapsed && (
-              <button
+              <span
+                role="button"
+                tabIndex={0}
                 onClick={(e) => {
                   e.stopPropagation();
                   setRefreshCounter((c) => c + 1);
                 }}
-                className="ml-1 p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); setRefreshCounter((c) => c + 1); } }}
+                className="ml-1 p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer"
                 title="Refresh logs"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
                 </svg>
-              </button>
+              </span>
             )}
           </span>
         </button>
@@ -456,6 +459,55 @@ function ClarificationSection({ questions, feedback, isBlocker }: { questions: s
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ImplementDialog({ mode, onSubmit, onClose }: {
+  mode: "approve" | "retry";
+  onSubmit: (instructions?: string) => void;
+  onClose: () => void;
+}) {
+  const [instructions, setInstructions] = useState("");
+  const title = mode === "approve" ? "Implement" : "Re-implement";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
+      <div
+        className="bg-white border border-gray-200 dark:bg-gray-900 dark:border-gray-700 rounded-xl shadow-2xl w-full max-w-lg mx-4 flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h3 className="font-semibold text-lg">{title}</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            Instructions <span className="font-normal text-gray-400">(optional)</span>
+          </label>
+          <textarea
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            placeholder="Any specific instructions for the implementation..."
+            rows={4}
+            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-800 dark:text-gray-200 p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          />
+        </div>
+        <div className="flex justify-end gap-2 px-5 py-4 border-t border-gray-200 dark:border-gray-700">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => onSubmit(instructions.trim() || undefined)}
+            className="px-4 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 rounded-lg transition-colors"
+          >
+            {title}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -596,6 +648,7 @@ export default function Home() {
 
   const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
+  const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; mode: "approve" | "retry" } | null>(null);
   const ticketOrderRef = useRef<number[]>([]);
 
   // Initialize dark mode from localStorage and sync to <html>
@@ -693,7 +746,7 @@ export default function Home() {
         {ticket.state === "plan_ready" && (
           <>
             <button
-              onClick={(e) => { e.stopPropagation(); handleApprove(ticket.id); }}
+              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, mode: "approve" }); }}
               disabled={isAnyAction(ticket.id)}
               className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
             >
@@ -709,7 +762,7 @@ export default function Home() {
         {ticket.state === "blocked" && (
           <>
             <button
-              onClick={(e) => { e.stopPropagation(); handleRetry(ticket.id); }}
+              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, mode: "retry" }); }}
               disabled={isAnyAction(ticket.id)}
               className="px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
             >
@@ -751,7 +804,7 @@ export default function Home() {
             </button>
             <TicketMenu items={[
               { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
-              { label: "Re-implement", onClick: () => handleRetry(ticket.id) },
+              { label: "Re-implement", onClick: () => setImplementDialogTicket({ id: ticket.id, mode: "retry" }) },
               { label: "Restart", onClick: () => handleRestart(ticket.id) },
             ]} />
           </>
@@ -772,12 +825,13 @@ export default function Home() {
     await fetchData();
   }
 
-  async function handleApprove(id: number) {
+  async function handleApprove(id: number, instructions?: string) {
     setActionInProgress({ id, action: "approve" });
+    setImplementDialogTicket(null);
     await fetch("/api/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, instructions: instructions || undefined }),
     });
     await fetchData();
     setActionInProgress(null);
@@ -806,12 +860,13 @@ export default function Home() {
     setActionInProgress(null);
   }
 
-  async function handleRetry(id: number) {
+  async function handleRetry(id: number, instructions?: string) {
     setActionInProgress({ id, action: "retry" });
+    setImplementDialogTicket(null);
     await fetch("/api/retry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, instructions: instructions || undefined }),
     });
     await fetchData();
     setActionInProgress(null);
@@ -980,7 +1035,8 @@ export default function Home() {
                     {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
                   </span>
                   {selectedTicket.state === "blocked" && selectedTicket.questions && (
-                    <svg title={selectedTicket.questions} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
+                      <title>{selectedTicket.questions}</title>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                     </svg>
                   )}
@@ -1074,6 +1130,20 @@ export default function Home() {
           onSubmit={(feedback) => handleReassess(feedbackDialogTicket.id, feedback)}
           onClose={() => setFeedbackDialogTicket(null)}
           disabled={isAnyAction(feedbackDialogTicket.id)}
+        />
+      )}
+      {/* Implement instructions dialog */}
+      {implementDialogTicket && (
+        <ImplementDialog
+          mode={implementDialogTicket.mode}
+          onSubmit={(instructions) => {
+            if (implementDialogTicket.mode === "approve") {
+              handleApprove(implementDialogTicket.id, instructions);
+            } else {
+              handleRetry(implementDialogTicket.id, instructions);
+            }
+          }}
+          onClose={() => setImplementDialogTicket(null)}
         />
       )}
     </main>

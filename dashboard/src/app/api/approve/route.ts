@@ -5,7 +5,7 @@ import { postIssueComment, findProjectItemId, moveProjectItem } from "@/lib/gith
 import { runScript } from "@/lib/runner";
 
 export async function POST(req: NextRequest) {
-  const { id } = await req.json();
+  const { id, instructions } = await req.json();
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
   const ticket = getTicketById(id);
@@ -42,6 +42,7 @@ export async function POST(req: NextRequest) {
   runScript("implement-ticket.sh", [
     String(ticket.issue_number),
     ticket.title,
+    ...(instructions ? [String(instructions)] : []),
   ], { REPO: config.target.repo }, ticket.id).then((result) => {
     let impl;
     try {
