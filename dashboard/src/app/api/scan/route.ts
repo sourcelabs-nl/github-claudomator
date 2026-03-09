@@ -104,10 +104,14 @@ async function assessTickets(
           }
         } catch { /* best effort */ }
       } else {
-        const assumptions = assessment.assumptions?.length
-          ? "\n\nAssumptions:\n" + assessment.assumptions.map((a: string) => `- ${a}`).join("\n")
-          : "";
-        const summary = (assessment.summary ?? "") + assumptions;
+        const parts: string[] = [assessment.summary ?? ""];
+        if (assessment.steps?.length) {
+          parts.push("\nSteps:\n" + assessment.steps.map((s: string) => `• ${s}`).join("\n"));
+        }
+        if (assessment.assumptions?.length) {
+          parts.push("\nAssumptions:\n" + assessment.assumptions.map((a: string) => `• ${a}`).join("\n"));
+        }
+        const summary = parts.join("\n");
         updateTicketState(ticket.id, "assessed", { plan_summary: summary });
         addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
       }

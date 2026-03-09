@@ -546,7 +546,7 @@ export default function Home() {
   const [scanning, setScanning] = useState(false);
   const [darkMode, setDarkMode] = useState(true);
 
-  const [actionInProgress, setActionInProgress] = useState<number | null>(null);
+  const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
   const ticketOrderRef = useRef<number[]>([]);
 
@@ -595,8 +595,12 @@ export default function Home() {
   }
 
 
+  const isAction = (id: number, action: string) =>
+    actionInProgress?.id === id && actionInProgress.action === action;
+  const isAnyAction = (id: number) => actionInProgress?.id === id;
+
   async function handleStart(id: number) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "start" });
     await fetch("/api/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -614,7 +618,7 @@ export default function Home() {
   }
 
   async function handleApprove(id: number) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "approve" });
     await fetch("/api/approve", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -625,7 +629,7 @@ export default function Home() {
   }
 
   async function handleReject(id: number) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "reject" });
     await fetch("/api/reject", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -636,7 +640,7 @@ export default function Home() {
   }
 
   async function handleReassess(id: number, feedback?: string) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "reassess" });
     setFeedbackDialogTicket(null);
     await fetch("/api/reassess", {
       method: "POST",
@@ -648,7 +652,7 @@ export default function Home() {
   }
 
   async function handleRetry(id: number) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "retry" });
     await fetch("/api/retry", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -660,7 +664,7 @@ export default function Home() {
 
   async function handleRestart(id: number) {
     if (!confirm("Restart this ticket? This will delete the local worktree and branch.")) return;
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "restart" });
     const res = await fetch("/api/restart", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -677,7 +681,7 @@ export default function Home() {
   }
 
   async function handleInterrupt(id: number) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "interrupt" });
     await fetch("/api/interrupt", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -688,7 +692,7 @@ export default function Home() {
   }
 
   async function handleArchive(id: number) {
-    setActionInProgress(id);
+    setActionInProgress({ id, action: "archive" });
     await fetch("/api/archive", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -795,10 +799,10 @@ export default function Home() {
                       <>
                         <button
                           onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
-                          disabled={actionInProgress === ticket.id}
+                          disabled={isAnyAction(ticket.id)}
                           className="px-3 py-1 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
                         >
-                          {actionInProgress === ticket.id ? "Planning..." : "Start"}
+                          {isAction(ticket.id, "start") ? "Planning..." : "Start"}
                         </button>
                         <TicketMenu items={[
                           { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
@@ -810,10 +814,10 @@ export default function Home() {
                       <>
                         <button
                           onClick={(e) => { e.stopPropagation(); setFeedbackDialogTicket(ticket); }}
-                          disabled={actionInProgress === ticket.id}
+                          disabled={isAnyAction(ticket.id)}
                           className="px-3 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
                         >
-                          {actionInProgress === ticket.id ? "Re-assessing..." : "Provide Feedback"}
+                          {isAction(ticket.id, "reassess") ? "Re-assessing..." : "Provide Feedback"}
                         </button>
                         <TicketMenu items={[
                           { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
@@ -824,7 +828,7 @@ export default function Home() {
                       <>
                         <button
                           onClick={(e) => { e.stopPropagation(); handleApprove(ticket.id); }}
-                          disabled={actionInProgress === ticket.id}
+                          disabled={isAnyAction(ticket.id)}
                           className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
                         >
                           Implement
@@ -840,10 +844,10 @@ export default function Home() {
                       <>
                         <button
                           onClick={(e) => { e.stopPropagation(); handleRetry(ticket.id); }}
-                          disabled={actionInProgress === ticket.id}
+                          disabled={isAnyAction(ticket.id)}
                           className="px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
                         >
-                          {actionInProgress === ticket.id ? "Retrying..." : "Retry"}
+                          {isAction(ticket.id, "retry") ? "Retrying..." : "Retry"}
                         </button>
                         <TicketMenu items={[
                           { label: "Restart", onClick: () => handleRestart(ticket.id) },
@@ -853,10 +857,10 @@ export default function Home() {
                     {isActiveState(ticket.state) && (
                       <button
                         onClick={(e) => { e.stopPropagation(); handleInterrupt(ticket.id); }}
-                        disabled={actionInProgress === ticket.id}
+                        disabled={isAction(ticket.id, "interrupt")}
                         className="px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
                       >
-                        {actionInProgress === ticket.id ? "Interrupting..." : "Interrupt"}
+                        {isAction(ticket.id, "interrupt") ? "Interrupting..." : "Interrupt"}
                       </button>
                     )}
                     {ticket.state === "pr_created" && (
@@ -874,10 +878,10 @@ export default function Home() {
                         )}
                         <button
                           onClick={(e) => { e.stopPropagation(); handleArchive(ticket.id); }}
-                          disabled={actionInProgress === ticket.id}
+                          disabled={isAnyAction(ticket.id)}
                           className="px-3 py-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
                         >
-                          {actionInProgress === ticket.id ? "Archiving..." : "Archive"}
+                          {isAction(ticket.id, "archive") ? "Archiving..." : "Archive"}
                         </button>
                         <TicketMenu items={[
                           { label: "Re-implement", onClick: () => handleRetry(ticket.id) },
@@ -1015,7 +1019,7 @@ export default function Home() {
           ticket={feedbackDialogTicket}
           onSubmit={(feedback) => handleReassess(feedbackDialogTicket.id, feedback)}
           onClose={() => setFeedbackDialogTicket(null)}
-          disabled={actionInProgress === feedbackDialogTicket.id}
+          disabled={isAnyAction(feedbackDialogTicket.id)}
         />
       )}
     </main>

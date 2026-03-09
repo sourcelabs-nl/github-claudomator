@@ -64,10 +64,13 @@ Comments:
 ${COMMENTS}${IMAGE_PROMPT}
 
 Respond with ONLY a JSON object (no markdown, no code fences):
-- If clear: {\"status\": \"clear\", \"summary\": \"<brief summary of what needs to be done>\", \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
+- If clear: {\"status\": \"clear\", \"summary\": \"<one-line description>\", \"steps\": [\"<step 1>\", \"<step 2>\", ...], \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
 - If unclear: {\"status\": \"needs_clarification\", \"questions\": [\"<specific question 1>\", ...], \"assumptions\": [\"<assumption 1>\", ...]}
 
-The \"assumptions\" field should list any assumptions you made based on the codebase or conventions you observed (e.g. \"Assumed CRUD follows the same pattern as the existing professionals page\"). This helps the user verify your reasoning.
+Guidelines for the fields:
+- \"summary\": A single sentence describing the overall goal.
+- \"steps\": A list of concrete implementation steps (e.g. \"Add OAS endpoints for CRUD operations\", \"Build React list+form page\"). Keep each step short.
+- \"assumptions\": List any assumptions you made based on the codebase or conventions you observed (e.g. \"Assumed CRUD follows the same pattern as the existing professionals page\"). This helps the user verify your reasoning.
 "
 
 echo "Starting Claude Code assessment..." >&2
