@@ -65,6 +65,28 @@ if [ "$SANDBOX_ENABLED" = false ]; then
   fi
 fi
 
+# Resolve tool paths so sandboxed Claude can find them
+# (the sandbox shell may not source nvm/fnm, losing managed binaries)
+ENV_HINT=""
+TOOL_DIRS=""
+for tool in node mvn java; do
+  TOOL_PATH="$(which "$tool" 2>/dev/null)" || true
+  if [ -n "$TOOL_PATH" ]; then
+    TOOL_DIR="$(dirname "$TOOL_PATH")"
+    case ":$TOOL_DIRS:" in
+      *":$TOOL_DIR:"*) ;; # already added
+      *) TOOL_DIRS="${TOOL_DIRS:+$TOOL_DIRS:}$TOOL_DIR" ;;
+    esac
+  fi
+done
+if [ -n "$TOOL_DIRS" ]; then
+  ENV_HINT="IMPORTANT: Before running ANY Bash command that uses node, npm, npx, mvn, or java, you MUST first run: export PATH=\"$TOOL_DIRS:\$PATH\" — The sandbox does not have these tools on the default PATH. Run this export as a prefix to your commands or in a separate Bash call at the start.
+
+"
+fi
+
+PROMPT="${ENV_HINT}${PROMPT}"
+
 FINAL_RESULT=""
 STREAMED=false
 

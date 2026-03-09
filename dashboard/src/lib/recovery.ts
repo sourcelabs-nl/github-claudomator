@@ -1,8 +1,9 @@
 import { getDb, updateTicketState, addNotification } from "./db";
 import type { Ticket } from "./db";
+import { isRunning } from "./runner";
 
 const ACTIVE_STATES = ["implementing", "planning", "assessing"];
-const STALE_THRESHOLD_MS = 2 * 60 * 1000; // 2 minutes with no log activity
+const STALE_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes with no log activity
 
 let lastRecoveryRun = 0;
 const THROTTLE_MS = 30_000; // run at most every 30 seconds
@@ -29,6 +30,9 @@ export function recoverStuckTickets(): void {
 
     const lastLogTime = new Date(lastLog.created_at + "Z").getTime();
     if (now - lastLogTime < STALE_THRESHOLD_MS) continue;
+
+    // Skip if the process is still tracked as running
+    if (isRunning(ticket.id)) continue;
 
     // Collect all stdout for this ticket
     const logs = db

@@ -58,6 +58,9 @@ export function getDb(): Database.Database {
     if (!columns.some((c) => c.name === "assessment_comment_id")) {
       _db.exec("ALTER TABLE tickets ADD COLUMN assessment_comment_id INTEGER");
     }
+    if (!columns.some((c) => c.name === "pid")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN pid INTEGER");
+    }
   }
   return _db;
 }
@@ -88,6 +91,7 @@ export interface Ticket {
   feedback: string | null;
   clarification_comment_id: number | null;
   assessment_comment_id: number | null;
+  pid: number | null;
   description: string | null;
   created_at: string;
   updated_at: string;

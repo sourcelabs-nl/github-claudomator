@@ -1,6 +1,6 @@
 import { spawn, ChildProcess } from "child_process";
 import path from "path";
-import { appendTicketLog } from "./db";
+import { appendTicketLog, getDb } from "./db";
 
 const SCRIPTS_DIR = path.join(process.cwd(), "..", "scripts");
 
@@ -11,6 +11,10 @@ export interface RunResult {
   exitCode: number;
   stdout: string;
   stderr: string;
+}
+
+function setTicketPid(ticketId: number, pid: number | null): void {
+  getDb().prepare("UPDATE tickets SET pid = ? WHERE id = ?").run(pid, ticketId);
 }
 
 export function runScript(
@@ -30,6 +34,7 @@ export function runScript(
 
     if (ticketId) {
       runningProcesses.set(ticketId, child);
+      if (child.pid) setTicketPid(ticketId, child.pid);
     }
 
     let stdout = "";
@@ -52,12 +57,18 @@ export function runScript(
     });
 
     child.on("close", (code) => {
-      if (ticketId) runningProcesses.delete(ticketId);
+      if (ticketId) {
+        runningProcesses.delete(ticketId);
+        setTicketPid(ticketId, null);
+      }
       resolve({ exitCode: code ?? 1, stdout, stderr });
     });
 
     child.on("error", (err) => {
-      if (ticketId) runningProcesses.delete(ticketId);
+      if (ticketId) {
+        runningProcesses.delete(ticketId);
+        setTicketPid(ticketId, null);
+      }
       resolve({ exitCode: 1, stdout, stderr: stderr + "\n" + err.message });
     });
   });
@@ -65,16 +76,21 @@ export function runScript(
 
 export function interruptScript(ticketId: number): boolean {
   const child = runningProcesses.get(ticketId);
-  if (!child || !child.pid) return false;
 
-  const pid = child.pid;
+  // Resolve PID from in-memory map or DB (for orphaned processes after restart)
+  const pid = child?.pid ?? getTicketPid(ticketId);
+  if (!pid) return false;
 
   // Kill the entire process group to catch child processes (e.g. claude)
   try {
     process.kill(-pid, "SIGTERM");
   } catch (err) {
     console.error(`Failed to kill process group -${pid}, falling back to direct kill:`, err);
-    child.kill("SIGTERM");
+    if (child) {
+      child.kill("SIGTERM");
+    } else {
+      try { process.kill(pid, "SIGTERM"); } catch (e) { console.error(`Failed to kill pid ${pid}:`, e); }
+    }
   }
 
   // Escalate to SIGKILL after 3 seconds if still running
@@ -88,9 +104,31 @@ export function interruptScript(ticketId: number): boolean {
     }
   }, 3000);
 
+  if (child) runningProcesses.delete(ticketId);
+  setTicketPid(ticketId, null);
+
   return true;
 }
 
+function getTicketPid(ticketId: number): number | null {
+  const row = getDb().prepare("SELECT pid FROM tickets WHERE id = ?").get(ticketId) as { pid: number | null } | undefined;
+  return row?.pid ?? null;
+}
+
+/** Check if a process is still running — works across dashboard restarts. */
 export function isRunning(ticketId: number): boolean {
-  return runningProcesses.has(ticketId);
+  if (runningProcesses.has(ticketId)) return true;
+
+  // Check DB for a persisted PID (orphaned process from before restart)
+  const pid = getTicketPid(ticketId);
+  if (!pid) return false;
+
+  try {
+    process.kill(pid, 0); // signal 0 = just check if alive
+    return true;
+  } catch {
+    // Process is dead — clean up stale PID
+    setTicketPid(ticketId, null);
+    return false;
+  }
 }

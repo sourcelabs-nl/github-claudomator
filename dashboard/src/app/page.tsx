@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
+import ReactMarkdown from "react-markdown";
 
 interface Ticket {
   id: number;
@@ -316,27 +317,49 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
 
   if (!hasAnyLogs) return null;
 
+  const isLive = isActiveState(state);
+
   return (
-    <div className="mt-3 border-t border-gray-200 dark:border-gray-700 pt-3" onClick={(e) => e.stopPropagation()}>
-      <button
-        onClick={() => setCollapsed(!collapsed)}
-        className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors w-full"
-      >
-        <span className={`transition-transform ${collapsed ? "" : "rotate-90"}`}>&#9654;</span>
-        <span>Output Log</span>
-        {isActiveState(state) && (
-          <span className="text-xs text-green-400 animate-pulse ml-auto">live</span>
-        )}
-      </button>
-      {!collapsed && (
-        <pre ref={logContainerRef} className="mt-2 text-xs font-mono whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-black p-3 rounded h-48 overflow-y-auto">
-          {logs.map((l) => (
-            <span key={l.id} className={l.stream === "stderr" ? "text-yellow-600 dark:text-yellow-400" : l.stream === "hook" ? "text-cyan-600 dark:text-cyan-400" : ""}>
-              {l.content}
+    <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+      <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+        <button
+          onClick={() => setCollapsed(!collapsed)}
+          className="flex items-center w-full px-3 py-2 bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth={2}
+            stroke="currentColor"
+            className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${collapsed ? "" : "rotate-90"}`}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+          </svg>
+          <span className="ml-2 text-xs font-medium text-gray-500 dark:text-gray-400">Output Log</span>
+          {isLive && (
+            <span className="ml-auto flex items-center gap-1.5">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
+              </span>
+              <span className="text-[10px] font-medium text-green-500 dark:text-green-400">LIVE</span>
             </span>
-          ))}
-        </pre>
-      )}
+          )}
+        </button>
+        {!collapsed && (
+          <pre
+            ref={logContainerRef}
+            className="text-xs font-mono whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 h-56 overflow-y-auto border-t border-gray-200 dark:border-gray-700"
+          >
+            {logs.map((l) => (
+              <span key={l.id} className={l.stream === "stderr" ? "text-yellow-600 dark:text-yellow-400" : l.stream === "hook" ? "text-cyan-600 dark:text-cyan-400" : ""}>
+                {l.content}
+              </span>
+            ))}
+          </pre>
+        )}
+      </div>
     </div>
   );
 }
@@ -618,6 +641,107 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  function renderTicketActions(ticket: Ticket) {
+    return (
+      <div className="flex items-center gap-2">
+        {ticket.state === "assessed" && (
+          <>
+            <button
+              onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
+              disabled={isAnyAction(ticket.id)}
+              className="px-3 py-1 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+            >
+              {isAction(ticket.id, "start") ? "Planning..." : "Start"}
+            </button>
+            <TicketMenu items={[
+              { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
+              { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
+            ]} />
+          </>
+        )}
+        {ticket.state === "needs_clarification" && (
+          <>
+            <button
+              onClick={(e) => { e.stopPropagation(); setFeedbackDialogTicket(ticket); }}
+              disabled={isAnyAction(ticket.id)}
+              className="px-3 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+            >
+              {isAction(ticket.id, "reassess") ? "Re-assessing..." : "Provide Feedback"}
+            </button>
+            <TicketMenu items={[
+              { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
+            ]} />
+          </>
+        )}
+        {ticket.state === "plan_ready" && (
+          <>
+            <button
+              onClick={(e) => { e.stopPropagation(); handleApprove(ticket.id); }}
+              disabled={isAnyAction(ticket.id)}
+              className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+            >
+              Implement
+            </button>
+            <TicketMenu items={[
+              ...(ticket.pr_url ? [{ label: "Review Plan PR", href: ticket.pr_url }] : []),
+              { label: "Reject", onClick: () => handleReject(ticket.id) },
+              { label: "Restart", onClick: () => handleRestart(ticket.id) },
+            ]} />
+          </>
+        )}
+        {ticket.state === "blocked" && (
+          <>
+            <button
+              onClick={(e) => { e.stopPropagation(); handleRetry(ticket.id); }}
+              disabled={isAnyAction(ticket.id)}
+              className="px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+            >
+              {isAction(ticket.id, "retry") ? "Retrying..." : "Retry"}
+            </button>
+            <TicketMenu items={[
+              { label: "Restart", onClick: () => handleRestart(ticket.id) },
+            ]} />
+          </>
+        )}
+        {isActiveState(ticket.state) && (
+          <button
+            onClick={(e) => { e.stopPropagation(); handleInterrupt(ticket.id); }}
+            disabled={isAction(ticket.id, "interrupt")}
+            className="px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+          >
+            {isAction(ticket.id, "interrupt") ? "Interrupting..." : "Interrupt"}
+          </button>
+        )}
+        {ticket.state === "pr_created" && (
+          <>
+            {ticket.pr_url && (
+              <a
+                href={ticket.pr_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 rounded text-sm font-medium text-white transition-colors"
+              >
+                Review PR
+              </a>
+            )}
+            <button
+              onClick={(e) => { e.stopPropagation(); handleArchive(ticket.id); }}
+              disabled={isAnyAction(ticket.id)}
+              className="px-3 py-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+            >
+              {isAction(ticket.id, "archive") ? "Archiving..." : "Archive"}
+            </button>
+            <TicketMenu items={[
+              { label: "Re-implement", onClick: () => handleRetry(ticket.id) },
+              { label: "Restart", onClick: () => handleRestart(ticket.id) },
+            ]} />
+          </>
+        )}
+      </div>
+    );
+  }
+
   async function handleClearNotifications() {
     await fetch("/api/notifications", { method: "DELETE" });
     await fetchData();
@@ -807,101 +931,8 @@ export default function Home() {
                   })()}
 
                   {/* Inline actions */}
-                  <div className="mt-3 flex items-center gap-2">
-                    {ticket.state === "assessed" && (
-                      <>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
-                          disabled={isAnyAction(ticket.id)}
-                          className="px-3 py-1 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-                        >
-                          {isAction(ticket.id, "start") ? "Planning..." : "Start"}
-                        </button>
-                        <TicketMenu items={[
-                          { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
-                          { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
-                        ]} />
-                      </>
-                    )}
-                    {ticket.state === "needs_clarification" && (
-                      <>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setFeedbackDialogTicket(ticket); }}
-                          disabled={isAnyAction(ticket.id)}
-                          className="px-3 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-                        >
-                          {isAction(ticket.id, "reassess") ? "Re-assessing..." : "Provide Feedback"}
-                        </button>
-                        <TicketMenu items={[
-                          { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
-                        ]} />
-                      </>
-                    )}
-                    {ticket.state === "plan_ready" && (
-                      <>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleApprove(ticket.id); }}
-                          disabled={isAnyAction(ticket.id)}
-                          className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-                        >
-                          Implement
-                        </button>
-                        <TicketMenu items={[
-                          ...(ticket.pr_url ? [{ label: "Review Plan PR", href: ticket.pr_url }] : []),
-                          { label: "Reject", onClick: () => handleReject(ticket.id) },
-                          { label: "Restart", onClick: () => handleRestart(ticket.id) },
-                        ]} />
-                      </>
-                    )}
-                    {ticket.state === "blocked" && (
-                      <>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleRetry(ticket.id); }}
-                          disabled={isAnyAction(ticket.id)}
-                          className="px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-                        >
-                          {isAction(ticket.id, "retry") ? "Retrying..." : "Retry"}
-                        </button>
-                        <TicketMenu items={[
-                          { label: "Restart", onClick: () => handleRestart(ticket.id) },
-                        ]} />
-                      </>
-                    )}
-                    {isActiveState(ticket.state) && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); handleInterrupt(ticket.id); }}
-                        disabled={isAction(ticket.id, "interrupt")}
-                        className="px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-                      >
-                        {isAction(ticket.id, "interrupt") ? "Interrupting..." : "Interrupt"}
-                      </button>
-                    )}
-                    {ticket.state === "pr_created" && (
-                      <>
-                        {ticket.pr_url && (
-                          <a
-                            href={ticket.pr_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 rounded text-sm font-medium text-white transition-colors"
-                          >
-                            Review PR
-                          </a>
-                        )}
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleArchive(ticket.id); }}
-                          disabled={isAnyAction(ticket.id)}
-                          className="px-3 py-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-                        >
-                          {isAction(ticket.id, "archive") ? "Archiving..." : "Archive"}
-                        </button>
-                        <TicketMenu items={[
-                          { label: "Re-implement", onClick: () => handleRetry(ticket.id) },
-                          { label: "Restart", onClick: () => handleRestart(ticket.id) },
-                        ]} />
-                      </>
-                    )}
+                  <div className="mt-3">
+                    {renderTicketActions(ticket)}
                   </div>
 
                   {/* Inline log panel */}
@@ -919,17 +950,18 @@ export default function Home() {
           {selectedTicket && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold">
-                  <a
-                    href={`https://github.com/${selectedTicket.repo}/issues/${selectedTicket.issue_number}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="hover:text-blue-400 transition-colors"
+                <div className="flex items-center gap-3">
+                  <h2 className="text-lg font-semibold">
+                    #{selectedTicket.issue_number} Details
+                  </h2>
+                  <span
+                    className={`px-2 py-1 rounded text-xs font-medium text-white ${
+                      STATE_BADGES[selectedTicket.state]?.color ?? "bg-gray-600"
+                    }`}
                   >
-                    #{selectedTicket.issue_number}
-                  </a>{" "}
-                  Details
-                </h2>
+                    {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
+                  </span>
+                </div>
                 <button
                   onClick={() => setSelectedTicket(null)}
                   className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none transition-colors"
@@ -937,44 +969,28 @@ export default function Home() {
                   &times;
                 </button>
               </div>
+              <div className="mb-4">
+                {renderTicketActions(selectedTicket)}
+              </div>
+              {selectedTicket.state === "blocked" && selectedTicket.questions && (
+                <div className="mb-4 flex items-start gap-3 p-3 rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5 text-red-500 shrink-0 mt-0.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+                  </svg>
+                  <p className="text-sm text-red-600 dark:text-red-300 whitespace-pre-wrap">{selectedTicket.questions}</p>
+                </div>
+              )}
               <div className="p-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
                 <div>
                   <span className="text-sm text-gray-500 dark:text-gray-400">Title</span>
-                  <p className="text-sm text-gray-800 dark:text-gray-200">{selectedTicket.title}</p>
-                </div>
-
-                {selectedTicket.description && (
-                  <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Description</span>
-                    <p className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded max-h-64 overflow-y-auto">
-                      {selectedTicket.description}
-                    </p>
-                  </div>
-                )}
-
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">State</span>
-                  <p>
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium text-white ${
-                        STATE_BADGES[selectedTicket.state]?.color ?? "bg-gray-600"
-                      }`}
-                    >
-                      {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
-                    </span>
-                  </p>
-                </div>
-
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Repo</span>
-                  <p>
+                  <p className="text-sm">
                     <a
-                      href={`https://github.com/${selectedTicket.repo}`}
+                      href={`https://github.com/${selectedTicket.repo}/issues/${selectedTicket.issue_number}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
+                      className="text-blue-600 dark:text-blue-400 hover:underline"
                     >
-                      {selectedTicket.repo}
+                      {selectedTicket.title}
                     </a>
                   </p>
                 </div>
@@ -995,18 +1011,28 @@ export default function Home() {
                   </div>
                 )}
 
+                {selectedTicket.description && (
+                  <div>
+                    <span className="text-sm text-gray-500 dark:text-gray-400">Description</span>
+                    <p className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded max-h-64 overflow-y-auto">
+                      {selectedTicket.description}
+                    </p>
+                  </div>
+                )}
+
+
                 {selectedTicket.plan_summary && (
                   <div>
                     <span className="text-sm text-gray-500 dark:text-gray-400">
                       {selectedTicket.state === "assessed" ? "Assessment Summary" : selectedTicket.state === "pr_created" ? "Implementation Summary" : "Plan Summary"}
                     </span>
-                    <p className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded">
-                      {selectedTicket.plan_summary}
-                    </p>
+                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none">
+                      <ReactMarkdown>{selectedTicket.plan_summary}</ReactMarkdown>
+                    </div>
                   </div>
                 )}
 
-                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.state === "blocked" || selectedTicket.feedback || selectedTicket.state === "pr_created") && (
+                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "pr_created") && (
                   <ClarificationSection
                     questions={selectedTicket.questions}
                     feedback={selectedTicket.feedback}
