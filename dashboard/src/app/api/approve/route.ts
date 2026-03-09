@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTicketById, updateTicketState, addNotification, clearTicketLogs } from "@/lib/db";
+import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getConfig } from "@/lib/config";
 import { postIssueComment, findProjectItemId, moveProjectItem } from "@/lib/github";
 import { runScript } from "@/lib/runner";
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   addNotification(ticket.id, "implementing", `Implementation started for #${ticket.issue_number}`);
 
   const config = getConfig();
-  clearTicketLogs(ticket.id);
+  appendStageDivider(ticket.id, "Implementation");
 
   // Move to "In Progress" on the project board
   try {
@@ -32,9 +32,11 @@ export async function POST(req: NextRequest) {
       console.log(`Moved issue #${ticket.issue_number} to "${config.target.columns.in_progress}"`);
     } else {
       console.error(`No project item found for issue #${ticket.issue_number}`);
+      addNotification(ticket.id, "implementing", `Warning: no project item found for #${ticket.issue_number}, could not move on project board`);
     }
   } catch (err) {
     console.error(`Failed to move project item to "${config.target.columns.in_progress}":`, err);
+    addNotification(ticket.id, "implementing", `Warning: failed to move #${ticket.issue_number} to "${config.target.columns.in_progress}" on project board`);
   }
 
   runScript("implement-ticket.sh", [

@@ -183,9 +183,46 @@ export function postIssueComment(
   repo: string,
   issueNumber: number,
   body: string
+): number | null {
+  try {
+    const result = execSync(
+      `gh api repos/${repo}/issues/${issueNumber}/comments --input -`,
+      { encoding: "utf-8", timeout: 15000, input: JSON.stringify({ body }) }
+    );
+    const parsed = JSON.parse(result);
+    return parsed.id ?? null;
+  } catch {
+    // Fallback: post without capturing ID
+    execSync(
+      `gh issue comment ${issueNumber} --repo ${repo} --body-file -`,
+      { encoding: "utf-8", timeout: 15000, input: body }
+    );
+    return null;
+  }
+}
+
+export function getIssueCommentBody(
+  repo: string,
+  commentId: number
+): string | null {
+  try {
+    const result = execSync(
+      `gh api repos/${repo}/issues/comments/${commentId}`,
+      { encoding: "utf-8", timeout: 15000 }
+    );
+    return JSON.parse(result).body ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function updateIssueComment(
+  repo: string,
+  commentId: number,
+  body: string
 ): void {
   execSync(
-    `gh issue comment ${issueNumber} --repo ${repo} --body-file -`,
-    { encoding: "utf-8", timeout: 15000, input: body }
+    `gh api repos/${repo}/issues/comments/${commentId} -X PATCH --input -`,
+    { encoding: "utf-8", timeout: 15000, input: JSON.stringify({ body }) }
   );
 }

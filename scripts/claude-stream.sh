@@ -76,7 +76,7 @@ while IFS= read -r line; do
       # Assistant message with text content — stream it live to stderr
       TEXT=$(echo "$line" | jq -r '.message.content[]? | select(.type == "text") | .text // empty' 2>/dev/null) || true
       if [ -n "$TEXT" ]; then
-        printf "%s" "$TEXT" >&2
+        printf "%s\n" "$TEXT" >&2
         STREAMED=true
       fi
       ;;

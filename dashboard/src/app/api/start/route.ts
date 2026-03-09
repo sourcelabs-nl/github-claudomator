@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, postIssueComment, moveProjectItem } from "@/lib/github";
-import { getTicketById, updateTicketState, addNotification, clearTicketLogs } from "@/lib/db";
+import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { runScript } from "@/lib/runner";
 
 export async function POST(req: NextRequest) {
@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
 
   updateTicketState(ticket.id, "planning");
   addNotification(ticket.id, "planning", `Planning ticket #${ticket.issue_number}: ${ticket.title}`);
-  clearTicketLogs(ticket.id);
+  appendStageDivider(ticket.id, "Planning");
 
   // Move to "In Progress" on the project board
   if (issue.projectItemId) {
@@ -41,9 +41,11 @@ export async function POST(req: NextRequest) {
       moveProjectItem(repo, project_number, issue.projectItemId, columns.in_progress);
     } catch (err) {
       console.error(`Failed to move project item to "${columns.in_progress}":`, err);
+      addNotification(ticket.id, "planning", `Warning: failed to move #${ticket.issue_number} to "${columns.in_progress}" on project board`);
     }
   } else {
     console.error(`No projectItemId found for issue #${issue.number}`);
+    addNotification(ticket.id, "planning", `Warning: no project item ID found for #${ticket.issue_number}, could not move on project board`);
   }
 
   const planResult = await runScript("plan-ticket.sh", [

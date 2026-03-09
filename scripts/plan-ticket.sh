@@ -36,14 +36,20 @@ cd "$WORK_DIR"
 
 # Ensure main branch is up to date
 DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
-git fetch origin 2>&1 >&2
+git fetch origin --prune 2>&1 >&2
 
-# Clean up any pre-existing worktree
+# Fail if remote branch already exists
+if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
+  jq -n --arg branch "$BRANCH_NAME" '{"status": "error", "error": ("Remote branch already exists: " + $branch + ". Delete it manually on GitHub before restarting planning.")}'
+  exit 0
+fi
+
+# Clean up any pre-existing local worktree and branch
 if [ -d "$WORKTREE_DIR" ]; then
   echo "Cleaning up existing worktree..." >&2
   git worktree remove "$WORKTREE_DIR" --force 2>&1 >&2 || rm -rf "$WORKTREE_DIR"
-  git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
 fi
+git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
 
 # Create fresh worktree with a new branch from the default branch
 mkdir -p "$PROJECT_ROOT/work/worktrees"

@@ -20,6 +20,8 @@ export function getDb(): Database.Database {
         plan_summary TEXT,
         questions TEXT,
         pr_url TEXT,
+        feedback TEXT,
+        clarification_comment_id INTEGER,
         created_at TEXT NOT NULL DEFAULT (datetime('now')),
         updated_at TEXT NOT NULL DEFAULT (datetime('now')),
         UNIQUE(issue_number, repo)
@@ -41,6 +43,18 @@ export function getDb(): Database.Database {
         created_at TEXT NOT NULL DEFAULT (datetime('now'))
       );
     `);
+
+    // Migrations for existing databases
+    const columns = _db.prepare("PRAGMA table_info(tickets)").all() as { name: string }[];
+    if (!columns.some((c) => c.name === "feedback")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN feedback TEXT");
+    }
+    if (!columns.some((c) => c.name === "clarification_comment_id")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN clarification_comment_id INTEGER");
+    }
+    if (!columns.some((c) => c.name === "description")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN description TEXT");
+    }
   }
   return _db;
 }
@@ -56,7 +70,8 @@ export type TicketState =
   | "implementing"
   | "pr_created"
   | "blocked"
-  | "rejected";
+  | "rejected"
+  | "archived";
 
 export interface Ticket {
   id: number;
@@ -67,6 +82,9 @@ export interface Ticket {
   plan_summary: string | null;
   questions: string | null;
   pr_url: string | null;
+  feedback: string | null;
+  clarification_comment_id: number | null;
+  description: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -87,20 +105,21 @@ export function getTicketById(id: number): Ticket | undefined {
   return getDb().prepare("SELECT * FROM tickets WHERE id = ?").get(id) as Ticket | undefined;
 }
 
-export function upsertTicket(issueNumber: number, repo: string, title: string, state: TicketState): Ticket {
+export function upsertTicket(issueNumber: number, repo: string, title: string, state: TicketState, description?: string): Ticket {
   const db = getDb();
   db.prepare(`
-    INSERT INTO tickets (issue_number, repo, title, state)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO tickets (issue_number, repo, title, state, description)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(issue_number, repo) DO UPDATE SET
       title = excluded.title,
       state = excluded.state,
+      description = COALESCE(excluded.description, tickets.description),
       updated_at = datetime('now')
-  `).run(issueNumber, repo, title, state);
+  `).run(issueNumber, repo, title, state, description ?? null);
   return db.prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?").get(issueNumber, repo) as Ticket;
 }
 
-export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string }): void {
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number }): void {
   const sets = ["state = ?", "updated_at = datetime('now')"];
   const params: unknown[] = [state];
 
@@ -115,6 +134,14 @@ export function updateTicketState(id: number, state: TicketState, extra?: { plan
   if (extra?.pr_url !== undefined) {
     sets.push("pr_url = ?");
     params.push(extra.pr_url);
+  }
+  if (extra?.feedback !== undefined) {
+    sets.push("feedback = ?");
+    params.push(extra.feedback);
+  }
+  if (extra?.clarification_comment_id !== undefined) {
+    sets.push("clarification_comment_id = ?");
+    params.push(extra.clarification_comment_id);
   }
   params.push(id);
 
@@ -147,4 +174,8 @@ export function getTicketLogs(ticketId: number, afterId = 0): TicketLog[] {
 
 export function clearTicketLogs(ticketId: number): void {
   getDb().prepare("DELETE FROM ticket_logs WHERE ticket_id = ?").run(ticketId);
+}
+
+export function appendStageDivider(ticketId: number, stage: string): void {
+  appendTicketLog(ticketId, "stderr", `\n--- ${stage} ---\n\n`);
 }

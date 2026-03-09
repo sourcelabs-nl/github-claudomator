@@ -23,7 +23,7 @@ At any point a ticket can move to `needs_clarification` or `blocked`, with quest
 
 - [Node.js](https://nodejs.org/) (v18+)
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (`claude` command available)
-- [GitHub CLI](https://cli.github.com/) (`gh` authenticated with repo and project access)
+- [GitHub CLI](https://cli.github.com/) (`gh` authenticated with repo and project **write** access)
 - `jq` (for JSON parsing in scripts)
 
 ## Setup
@@ -50,7 +50,25 @@ dashboard:
   port: 3000
 ```
 
-### 3. Enable sandbox
+### 3. Configure GitHub CLI token
+
+The `gh` CLI needs the `project` scope (write access) to move tickets on the project board. If your token only has `read:project`, the board moves will fail silently.
+
+Add the `project` scope to your existing token:
+
+```bash
+gh auth refresh -s project
+```
+
+You can verify your scopes with:
+
+```bash
+gh auth status
+```
+
+Required scopes: `repo`, `project`, `read:org`.
+
+### 4. Enable sandbox
 
 Claude Code runs with `--dangerously-skip-permissions` for headless operation. Sandbox **must** be enabled to restrict filesystem and network access:
 
@@ -69,7 +87,7 @@ Or add to `~/.claude/settings.json`:
 }
 ```
 
-### 4. Start the dashboard
+### 5. Start the dashboard
 
 ```bash
 ./start.sh

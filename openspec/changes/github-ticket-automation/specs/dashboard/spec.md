@@ -1,13 +1,18 @@
 ## ADDED Requirements
 
-### Requirement: Import tickets from GitHub with auto-assessment
-The dashboard SHALL provide an "Import Tickets" button that fetches all tickets from the configured GitHub Project board's "Ready" column, adds them to the dashboard in a `queued` state, and automatically triggers assessment for each new ticket. Tickets transition through `queued` → `assessing` → `assessed` (or `needs_clarification`) without user intervention.
+### Requirement: Refresh tickets from GitHub with auto-assessment and auto-archive
+The dashboard SHALL provide a "Refresh" button that fetches all tickets from the configured GitHub Project board's "Ready" column, adds new tickets in a `queued` state with auto-assessment, and auto-archives pre-work tickets that are no longer in the Ready column.
 
-#### Scenario: User imports tickets
-- **WHEN** the user clicks "Import Tickets"
+#### Scenario: User refreshes tickets
+- **WHEN** the user clicks "Refresh"
 - **THEN** all issues from the "Ready" column are added to the dashboard with state `queued`
 - **AND** already-imported tickets are skipped
 - **AND** each new ticket is automatically assessed sequentially
+
+#### Scenario: Auto-archive tickets removed from Ready column
+- **WHEN** the user clicks "Refresh"
+- **THEN** tickets in pre-work states (`queued`, `assessing`, `assessed`, `needs_clarification`) that are no longer in the Ready column are automatically archived
+- **AND** a notification is created for each auto-archived ticket
 
 #### Scenario: Auto-assessment succeeds
 - **WHEN** a newly imported ticket is assessed as clear
@@ -21,6 +26,22 @@ The dashboard SHALL provide an "Import Tickets" button that fetches all tickets 
 #### Scenario: Add single ticket
 - **WHEN** the user enters an issue number and clicks "Add Ticket"
 - **THEN** that single issue is fetched from the "Ready" column and added with state `queued`
+
+### Requirement: Dark/light mode toggle
+The dashboard SHALL provide a visible icon button in the header to toggle between dark and light mode. The preference SHALL be persisted to `localStorage` and applied on page load. Dark mode is the default.
+
+#### Scenario: User toggles to light mode
+- **WHEN** the user clicks the sun icon in the header
+- **THEN** the dashboard switches to light mode
+- **AND** the preference is saved to `localStorage`
+
+#### Scenario: Theme persists across reloads
+- **WHEN** the user reloads the page
+- **THEN** the previously selected theme is applied
+
+#### Scenario: Dark mode is default
+- **WHEN** the user visits the dashboard for the first time
+- **THEN** dark mode is active
 
 ### Requirement: Display ticket pipeline state
 The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, pr_created, blocked, rejected) and relevant details.
@@ -200,3 +221,75 @@ The project SHALL configure a `PostToolUse` HTTP hook in `.claude/settings.json`
 #### Scenario: Hook configured in project settings
 - **WHEN** Claude Code runs in this project
 - **THEN** `.claude/settings.json` contains a `PostToolUse` HTTP hook targeting `http://localhost:3000/api/hooks` with a 5-second timeout
+
+### Requirement: Archive completed tickets
+The dashboard SHALL provide an "Archive" button for tickets in `pr_created` state. Archiving moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
+
+#### Scenario: User archives a completed ticket
+- **WHEN** the user clicks "Archive" on a ticket in `pr_created` state
+- **THEN** the ticket state is updated to `archived`
+- **AND** a notification is created
+
+#### Scenario: Archived tickets sorted to bottom
+- **WHEN** the dashboard displays tickets
+- **THEN** tickets in `archived` state appear below all other tickets
+
+### Requirement: Retry blocked tickets
+The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. Retrying re-triggers the implementation pipeline.
+
+#### Scenario: User retries a blocked ticket
+- **WHEN** the user clicks "Retry" on a ticket in `blocked` state
+- **THEN** the ticket state is reset to `implementing`, logs are cleared, and the implementation pipeline runs again
+
+### Requirement: Re-implement completed tickets
+The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `pr_created` state. This re-triggers the implementation pipeline without requiring a full restart.
+
+#### Scenario: User re-implements a completed ticket
+- **WHEN** the user clicks "Re-implement" on a ticket in `pr_created` state
+- **THEN** the ticket state is reset to `implementing` and the implementation pipeline runs again
+
+### Requirement: Restart tickets
+The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, or `pr_created` state. Restarting cleans up the local worktree and branch, and resets the ticket to `assessed` state so planning can start fresh. The user MUST confirm before restarting.
+
+#### Scenario: User restarts a ticket
+- **WHEN** the user clicks "Restart" and confirms
+- **THEN** the local worktree and branch are deleted
+- **AND** the ticket state is reset to `assessed`
+- **AND** logs are cleared
+
+#### Scenario: Remote branch warning on restart
+- **WHEN** the remote branch still exists after restart cleanup
+- **THEN** the user is warned to delete the remote branch manually on GitHub
+
+#### Scenario: Remote branch never deleted automatically
+- **WHEN** a ticket is restarted
+- **THEN** the system MUST NOT delete the remote branch — this is always a manual user action
+
+### Requirement: Closable detail panel
+The detail panel on the right side SHALL have a close button (×) that dismisses it and returns to a full-width ticket list.
+
+#### Scenario: User closes detail panel
+- **WHEN** the user clicks the × button on the detail panel
+- **THEN** the panel is dismissed and the ticket list returns to full width
+
+### Requirement: Display ticket description
+The detail panel SHALL show the ticket's description (GitHub issue body) when available, displayed below the title in a scrollable container.
+
+#### Scenario: Ticket with description
+- **WHEN** the user selects a ticket that has a description
+- **THEN** the detail panel shows the description below the title
+
+#### Scenario: Ticket without description
+- **WHEN** the user selects a ticket with no description
+- **THEN** the description section is not shown
+
+### Requirement: Surface project board move failures
+The dashboard SHALL surface failures when moving tickets on the GitHub Project board as notifications, rather than silently logging to console.
+
+#### Scenario: Board move fails during planning
+- **WHEN** moving a ticket to "In Progress" fails during planning start
+- **THEN** a warning notification is created for that ticket
+
+#### Scenario: Board move fails during implementation
+- **WHEN** moving a ticket to "In Progress" fails during implementation start
+- **THEN** a warning notification is created for that ticket

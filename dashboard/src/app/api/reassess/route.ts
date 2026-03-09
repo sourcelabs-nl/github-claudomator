@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTicketById, updateTicketState, addNotification, clearTicketLogs } from "@/lib/db";
+import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getConfig } from "@/lib/config";
-import { fetchReadyTickets, postIssueComment } from "@/lib/github";
+import { fetchReadyTickets, postIssueComment, getIssueCommentBody, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 
 export async function POST(req: NextRequest) {
-  const { id } = await req.json();
+  const { id, feedback } = await req.json();
   if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
 
   const ticket = getTicketById(id);
@@ -13,7 +13,28 @@ export async function POST(req: NextRequest) {
 
   const config = getConfig();
 
-  // Re-fetch the issue to get latest comments
+  // Post user feedback as a GitHub comment before re-fetching
+  if (feedback && typeof feedback === "string" && feedback.trim()) {
+    // Check off all items in the clarification comment
+    if (ticket.clarification_comment_id) {
+      try {
+        const body = getIssueCommentBody(config.target.repo, ticket.clarification_comment_id);
+        if (body) {
+          const updatedBody = body.replace(/- \[ \]/g, "- [x]");
+          if (updatedBody !== body) {
+            updateIssueComment(config.target.repo, ticket.clarification_comment_id, updatedBody);
+          }
+        }
+      } catch { /* best effort */ }
+    }
+
+    try {
+      const commentBody = `## Automation: User Feedback\n\n${feedback.trim()}`;
+      postIssueComment(config.target.repo, ticket.issue_number, commentBody);
+    } catch { /* best effort */ }
+  }
+
+  // Re-fetch the issue to get latest comments (including the feedback we just posted)
   let issues;
   try {
     issues = fetchReadyTickets(config.target.repo, config.target.project_number, config.target.columns.ready);
@@ -26,9 +47,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Issue not found in Ready column" }, { status: 404 });
   }
 
-  updateTicketState(ticket.id, "assessing");
+  const feedbackExtra = feedback?.trim() ? { feedback: feedback.trim() } : {};
+  updateTicketState(ticket.id, "assessing", feedbackExtra);
   addNotification(ticket.id, "assessing", `Re-assessing ticket #${ticket.issue_number}`);
-  clearTicketLogs(ticket.id);
+  appendStageDivider(ticket.id, "Re-assessment");
 
   const assessResult = await runScript("assess-ticket.sh", [
     String(issue.number),
@@ -53,7 +75,10 @@ export async function POST(req: NextRequest) {
 
     try {
       const commentBody = `## Automation: Still Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-      postIssueComment(config.target.repo, issue.number, commentBody);
+      const commentId = postIssueComment(config.target.repo, issue.number, commentBody);
+      if (commentId) {
+        updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
+      }
     } catch { /* best effort */ }
 
     return NextResponse.json({ state: "needs_clarification" });

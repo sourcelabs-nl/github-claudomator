@@ -51,3 +51,18 @@ The system SHALL post a plain text comment on the GitHub issue with a link to th
 #### Scenario: Comment uses plain text
 - **WHEN** a comment is posted to a GitHub issue
 - **THEN** it contains no markdown headers, bold, or other formatting
+
+### Requirement: Prune stale remote-tracking branches before planning
+The planning script SHALL fetch with `--prune` to remove stale remote-tracking refs. Without pruning, deleted remote branches still appear to exist locally, causing false "branch already exists" errors.
+
+#### Scenario: Remote branch was deleted but ref remains
+- **WHEN** a remote branch was deleted (e.g., via restart) but the local remote-tracking ref still exists
+- **THEN** `git fetch --prune` removes the stale ref before the existence check
+
+### Requirement: Fail early if remote branch exists
+The planning script SHALL check if the remote branch already exists before creating a worktree. If it does, the script fails with an error telling the user to delete the remote branch manually on GitHub.
+
+#### Scenario: Remote branch already exists
+- **WHEN** planning starts and the remote branch `automation/issue-<N>-<name>` already exists on origin
+- **THEN** the script outputs an error and exits without creating a worktree
+- **AND** the error message tells the user to delete the branch on GitHub

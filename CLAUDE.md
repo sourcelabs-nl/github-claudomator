@@ -1,5 +1,16 @@
 # Automation Pipeline
 
+## Dashboard Server
+
+Start and stop the dashboard using the scripts in the project root:
+
+```bash
+./start.sh   # starts the dashboard on http://localhost:3000 (background, logs to dashboard.log)
+./stop.sh    # stops the dashboard (kills by PID + fallback kill on port 3000)
+```
+
+Never start the server with `npm run dev` directly — always use `./start.sh` so the PID is tracked and `./stop.sh` can cleanly shut it down.
+
 ## MANDATORY: Headless Claude Code Invocation
 
 All `claude -p` invocations in pipeline scripts MUST use `--dangerously-skip-permissions`. This is required for headless mode to work without interactive permission prompts.
@@ -30,3 +41,13 @@ Ensure sandboxing is enabled in the environment where headless scripts run:
 ```
 
 Without sandboxing, `--dangerously-skip-permissions` gives Claude unrestricted access to the filesystem and network, which is unsafe.
+
+## MANDATORY: Destructive Actions Require User Consent
+
+Any destructive or non-reversible action MUST require explicit user consent before proceeding. This includes but is not limited to:
+- Deleting remote branches
+- Closing or deleting pull requests
+- Force-pushing
+- Dropping or resetting data
+
+Never perform these actions automatically in scripts or API endpoints. Always prompt the user for confirmation first.

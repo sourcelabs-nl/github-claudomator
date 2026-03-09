@@ -7,14 +7,19 @@ PID_FILE="$SCRIPT_DIR/.dashboard.pid"
 if [ -f "$PID_FILE" ]; then
   PID=$(cat "$PID_FILE")
   if kill -0 "$PID" 2>/dev/null; then
-    kill "$PID" 2>/dev/null
-    # Also kill child processes (next dev)
+    # Kill the process group to catch all children
+    kill -- -"$PID" 2>/dev/null || kill "$PID" 2>/dev/null || true
     pkill -P "$PID" 2>/dev/null || true
     echo "Dashboard stopped (PID: $PID)"
   else
-    echo "Dashboard was not running"
+    echo "Dashboard was not running (stale PID file)"
   fi
   rm -f "$PID_FILE"
-else
-  echo "No PID file found. Dashboard may not have been started with ./start.sh"
+fi
+
+# Fallback: kill any process still on port 3000
+PORT_PIDS=$(lsof -ti :3000 2>/dev/null || true)
+if [ -n "$PORT_PIDS" ]; then
+  echo "$PORT_PIDS" | xargs kill 2>/dev/null || true
+  echo "Killed remaining process(es) on port 3000"
 fi

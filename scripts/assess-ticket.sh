@@ -11,6 +11,23 @@ REPO="${REPO:-}"
 unset CLAUDECODE 2>/dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+
+# Determine repo name and cd into the cloned repo so Claude has codebase context
+if [ -n "$REPO" ]; then
+  REPO_NAME="${REPO##*/}"
+else
+  REPO_NAME=$(grep 'repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
+  REPO_NAME="${REPO_NAME##*/}"
+fi
+
+WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
+if [ -d "$WORK_DIR" ]; then
+  cd "$WORK_DIR"
+  echo "Running assessment from repo: $WORK_DIR" >&2
+else
+  echo "Warning: Target repo not cloned at $WORK_DIR — running without codebase context" >&2
+fi
 
 # Download any screenshots from the issue body and comments
 ALL_TEXT="${BODY}
@@ -50,7 +67,7 @@ Respond with ONLY a JSON object (no markdown, no code fences):
 "
 
 echo "Starting Claude Code assessment..." >&2
-RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
+RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT" 2>/dev/null) || true
 echo "Claude Code finished." >&2
 
 # Clean up downloaded images

@@ -84,11 +84,11 @@ The runner SHALL write stdout/stderr chunks from pipeline scripts to the `ticket
 
 ### Requirement: SQLite database schema
 The system SHALL maintain a SQLite database with:
-- A `tickets` table (id, issue_number, repo, title, state, plan_summary, questions, pr_url, created_at, updated_at)
+- A `tickets` table (id, issue_number, repo, title, state, plan_summary, questions, pr_url, feedback, clarification_comment_id, description, created_at, updated_at)
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, pr_created, blocked, rejected.
+Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, pr_created, blocked, rejected, archived.
 
 #### Scenario: Ticket record created on import
 - **WHEN** a new ticket is imported
@@ -125,12 +125,90 @@ Pipeline scripts SHALL NOT redirect Claude Code's stderr to `/dev/null`. Claude'
 - **THEN** its stderr output is captured by the runner and stored in the ticket log
 
 ### Requirement: Start and stop scripts
-The system SHALL provide `start.sh` and `stop.sh` scripts to manage the dashboard process. Logs SHALL be written to `dashboard.log`. The stop script SHALL only kill the dashboard process, not other dev servers.
+The system SHALL provide `start.sh` and `stop.sh` scripts to manage the dashboard process. Logs SHALL be written to `dashboard.log`. The start script SHALL stop any existing instance before starting. The stop script SHALL kill the tracked process and fall back to killing any process on port 3000.
 
 #### Scenario: Start dashboard
 - **WHEN** the user runs `./start.sh`
-- **THEN** the dashboard starts in the background and logs to `dashboard.log`
+- **THEN** any existing instance is stopped first
+- **AND** the dashboard starts in the background and logs to `dashboard.log`
 
 #### Scenario: Stop dashboard
 - **WHEN** the user runs `./stop.sh`
-- **THEN** only the dashboard process started by `start.sh` is killed
+- **THEN** the tracked process is killed (including child processes)
+- **AND** as a fallback, any process still on port 3000 is killed
+
+#### Scenario: Orphaned server cleanup
+- **WHEN** the PID file is stale or missing but a process is running on port 3000
+- **THEN** `./stop.sh` kills it via the port fallback
+
+### Requirement: Sandbox network and filesystem configuration
+The sandbox SHALL be configured with allowed network domains for package managers (Maven Central, npm registry) and writable filesystem paths for dependency caches (`~/.m2`, `~/.npm`). This allows build tools to resolve dependencies within the sandbox.
+
+#### Scenario: Maven dependencies resolve in sandbox
+- **WHEN** Claude Code runs `mvn` commands inside the sandbox
+- **THEN** Maven can reach `repo.maven.apache.org` and `repo1.maven.org` and write to `~/.m2`
+
+#### Scenario: npm dependencies resolve in sandbox
+- **WHEN** Claude Code runs `npm` commands inside the sandbox
+- **THEN** npm can reach `registry.npmjs.org` and write to `~/.npm`
+
+### Requirement: Inner Claude MUST NOT bypass sandbox
+The implementation prompt SHALL explicitly instruct Claude Code not to disable or bypass the sandbox. If a command fails due to sandbox restrictions, Claude SHALL report the failure rather than circumventing security measures.
+
+#### Scenario: Sandbox instruction in implementation prompt
+- **WHEN** `implement-ticket.sh` invokes Claude Code
+- **THEN** the prompt includes an instruction to never disable the sandbox
+
+### Requirement: Verification fixes minor issues
+The verification step SHALL instruct Claude Code to fix ALL issues found, including minor, cosmetic, and non-blocking ones. Verification MUST NOT leave suggestions for later.
+
+#### Scenario: Minor issues fixed during verification
+- **WHEN** `/opsx:verify` finds minor issues (e.g., misleading translation keys, naming inconsistencies)
+- **THEN** Claude fixes them immediately rather than flagging them as non-blocking
+
+### Requirement: Destructive actions require user consent
+Any destructive or non-reversible action MUST require explicit user consent before proceeding. This includes deleting remote branches, closing PRs, force-pushing, and dropping data. The system SHALL never perform these actions automatically.
+
+#### Scenario: Remote branch not auto-deleted
+- **WHEN** a ticket is restarted
+- **THEN** the remote branch is NOT deleted — the user is warned to delete it manually
+
+### Requirement: Rebase before push in implementation
+The implementation script SHALL run `git pull --rebase` before pushing to handle cases where the remote branch has diverged (e.g., from planning commits). This prevents push rejections.
+
+#### Scenario: Remote branch ahead of local
+- **WHEN** the remote branch has commits not in the local worktree
+- **THEN** `git pull --rebase` rebases local commits on top before pushing
+
+### Requirement: Recovery of stuck tickets
+The system SHALL automatically detect and recover tickets stuck in active states (`implementing`, `planning`, `assessing`) due to server restarts. Recovery runs as part of the `/api/tickets` poll cycle, throttled to at most once every 30 seconds.
+
+#### Scenario: Server restarts during implementation
+- **WHEN** the server restarts while a ticket is in `implementing` state
+- **AND** the script had completed (JSON result in logs, no log activity for >2 minutes)
+- **THEN** the system parses the JSON result from the ticket logs and transitions the ticket to the correct state (`pr_created` or `blocked`)
+
+#### Scenario: Server restarts during planning
+- **WHEN** the server restarts while a ticket is in `planning` state
+- **AND** the script had completed
+- **THEN** the system recovers the ticket to `plan_ready`, `needs_clarification`, or `blocked` based on the result
+
+#### Scenario: Server restarts during assessment
+- **WHEN** the server restarts while a ticket is in `assessing` state
+- **AND** the script had completed
+- **THEN** the system recovers the ticket to `assessed` or `needs_clarification` based on the result
+
+#### Scenario: Process still running
+- **WHEN** a ticket is in an active state and logs have recent activity (within 2 minutes)
+- **THEN** recovery does not intervene — the process is still running
+
+#### Scenario: Process died without result
+- **WHEN** a ticket is stuck in an active state with no parseable JSON result in logs
+- **THEN** the ticket is marked as `blocked` with a message indicating the process died
+
+### Requirement: Log streaming preserves newlines
+The `claude-stream.sh` script SHALL append a newline after each streamed assistant message chunk. Each streaming event contains a complete message snapshot, and without newlines consecutive messages run together in the log output.
+
+#### Scenario: Consecutive messages separated
+- **WHEN** Claude Code streams multiple assistant message events
+- **THEN** each message appears on a new line in the log output

@@ -18,8 +18,25 @@ export async function POST() {
     );
   }
 
+  // Auto-archive pre-work tickets that are no longer in the Ready column
+  const readyIssueNumbers = new Set(issues.map((i) => i.number));
+  const preWorkStates = ["queued", "assessing", "assessed", "needs_clarification"];
+  const db0 = getDb();
+  const preWorkTickets = db0
+    .prepare(`SELECT * FROM tickets WHERE repo = ? AND state IN (${preWorkStates.map(() => "?").join(",")})`)
+    .all(repo, ...preWorkStates) as { id: number; issue_number: number; state: string }[];
+
+  const archived = [];
+  for (const ticket of preWorkTickets) {
+    if (!readyIssueNumbers.has(ticket.issue_number)) {
+      updateTicketState(ticket.id, "archived");
+      addNotification(ticket.id, "archived", `Auto-archived ticket #${ticket.issue_number} (no longer in Ready column)`);
+      archived.push(ticket.issue_number);
+    }
+  }
+
   if (issues.length === 0) {
-    return NextResponse.json({ message: "No tickets in Ready column", tickets: [] });
+    return NextResponse.json({ message: "No tickets in Ready column", archived, tickets: [] });
   }
 
   const results = [];
@@ -36,7 +53,7 @@ export async function POST() {
       continue;
     }
 
-    const ticket = upsertTicket(issue.number, repo, issue.title, "queued");
+    const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body);
     addNotification(ticket.id, "queued", `Imported ticket #${issue.number}: ${issue.title}`);
     results.push({ issue: issue.number, state: "queued" });
     newTickets.push({ ticket, issue });
@@ -80,7 +97,10 @@ async function assessTickets(
 
         try {
           const commentBody = `## Automation: Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-          postIssueComment(repo, issue.number, commentBody);
+          const commentId = postIssueComment(repo, issue.number, commentBody);
+          if (commentId) {
+            updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
+          }
         } catch { /* best effort */ }
       } else {
         const summary = assessment.summary ?? "";

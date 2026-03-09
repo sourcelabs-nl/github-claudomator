@@ -11,17 +11,28 @@ The system SHALL read tickets from a configured GitHub Project (v2) board's "Rea
 - **WHEN** the fetch runs and the "Ready" column is empty
 - **THEN** it returns an empty list
 
-### Requirement: Import tickets without processing
-The system SHALL add fetched tickets to the database in `queued` state. No assessment, planning, or other processing SHALL occur during import. Already-imported tickets SHALL be skipped.
+### Requirement: Import tickets with description
+The system SHALL add fetched tickets to the database in `queued` state, storing the GitHub issue body as the ticket description. Already-imported tickets SHALL be skipped.
 
 #### Scenario: New tickets imported as queued
 - **WHEN** tickets are fetched from GitHub
-- **THEN** new tickets are inserted into the database with state `queued`
+- **THEN** new tickets are inserted into the database with state `queued` and their issue body stored as description
 - **AND** no further processing is triggered
 
 #### Scenario: Existing tickets are skipped
 - **WHEN** a ticket already exists in the database
 - **THEN** it is not re-imported or modified
+
+### Requirement: Auto-archive tickets removed from Ready column
+On refresh, the system SHALL check all pre-work tickets (`queued`, `assessing`, `assessed`, `needs_clarification`) against the current Ready column. Tickets no longer present in the Ready column are automatically archived.
+
+#### Scenario: Ticket removed from Ready column
+- **WHEN** a ticket in a pre-work state is no longer in the Ready column on refresh
+- **THEN** it is archived with a notification
+
+#### Scenario: Active tickets not affected
+- **WHEN** a ticket is in an active or post-work state (`planning`, `implementing`, `pr_created`, etc.)
+- **THEN** it is NOT auto-archived, even if it is no longer in the Ready column
 
 ### Requirement: Clone or update target repository
 The system SHALL clone the target repository into `work/<repo-name>/` if it does not exist, or fetch the latest changes if it already exists. This base clone is used as the origin for git worktrees.
@@ -70,3 +81,4 @@ The system SHALL move a ticket's status on the GitHub Project board to the confi
 #### Scenario: Move fails gracefully
 - **WHEN** the project board update fails (e.g., permissions, network)
 - **THEN** planning still proceeds — the move is best-effort
+- **AND** a warning notification is created for the ticket so the failure is visible on the dashboard

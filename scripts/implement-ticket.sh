@@ -34,7 +34,7 @@ cd "$WORKTREE_DIR"
 git pull 2>&1 >&2 || true
 
 # Run Claude Code headless with /opsx:apply
-PROMPT="Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results. Then proceed with: /opsx:apply ${CHANGE_NAME} — After completing all tasks: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing."
+PROMPT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disable or bypass the sandbox. If a command fails due to sandbox restrictions, report the failure — do not work around it by disabling security measures. Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results. Then proceed with: /opsx:apply ${CHANGE_NAME} — After completing all tasks: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing."
 echo "Starting Claude Code implementation..." >&2
 RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Implementation finished." >&2
@@ -47,7 +47,7 @@ git commit -m "impl: implement #${ISSUE_NUMBER} — ${TITLE}" 2>&1 >&2 || true
 MAX_VERIFY_ATTEMPTS=2
 for attempt in $(seq 1 $MAX_VERIFY_ATTEMPTS); do
   echo "Verifying implementation (attempt ${attempt}/${MAX_VERIFY_ATTEMPTS})..." >&2
-  VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "/opsx:verify ${CHANGE_NAME}") || true
+  VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "When verifying, fix ALL issues you find — including minor, cosmetic, and non-blocking ones (e.g. misleading translation keys, naming inconsistencies, missing edge cases). Do not leave suggestions for later. /opsx:verify ${CHANGE_NAME}") || true
   echo "Verification finished." >&2
 
   # Check if verify found issues (look for files changed)
@@ -71,6 +71,7 @@ fi
 echo "Archive complete." >&2
 
 # Push and mark PR as ready for review
+git pull --rebase 2>&1 >&2 || true
 git push 2>&1 >&2 || true
 gh pr ready "$BRANCH_NAME" --repo "$REPO" 2>&1 >&2 || true
 
