@@ -148,6 +148,12 @@ export function updateTicketState(id: number, state: TicketState, extra?: { plan
   getDb().prepare(`UPDATE tickets SET ${sets.join(", ")} WHERE id = ?`).run(...params);
 }
 
+export function updateTicketInfo(id: number, title: string, description?: string): void {
+  getDb().prepare(`
+    UPDATE tickets SET title = ?, description = COALESCE(?, description), updated_at = datetime('now') WHERE id = ?
+  `).run(title, description ?? null, id);
+}
+
 export function addNotification(ticketId: number | null, eventType: string, message: string): void {
   getDb().prepare("INSERT INTO notifications (ticket_id, event_type, message) VALUES (?, ?, ?)").run(ticketId, eventType, message);
 }

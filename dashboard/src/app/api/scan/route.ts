@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, postIssueComment } from "@/lib/github";
-import { upsertTicket, updateTicketState, addNotification, getDb } from "@/lib/db";
+import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getDb } from "@/lib/db";
 import { runScript } from "@/lib/runner";
 
 export async function POST() {
@@ -49,7 +49,8 @@ export async function POST() {
       .get(issue.number, repo) as { id: number } | undefined;
 
     if (existing) {
-      results.push({ issue: issue.number, skipped: true });
+      updateTicketInfo(existing.id, issue.title, issue.body);
+      results.push({ issue: issue.number, updated: true });
       continue;
     }
 
@@ -103,7 +104,10 @@ async function assessTickets(
           }
         } catch { /* best effort */ }
       } else {
-        const summary = assessment.summary ?? "";
+        const assumptions = assessment.assumptions?.length
+          ? "\n\nAssumptions:\n" + assessment.assumptions.map((a: string) => `- ${a}`).join("\n")
+          : "";
+        const summary = (assessment.summary ?? "") + assumptions;
         updateTicketState(ticket.id, "assessed", { plan_summary: summary });
         addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
       }

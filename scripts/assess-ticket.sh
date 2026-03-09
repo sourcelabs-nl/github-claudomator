@@ -48,10 +48,12 @@ fi
 
 PROMPT="You are evaluating a GitHub issue for clarity. Determine if it has enough information to plan and implement.
 
+IMPORTANT: You are running inside the project repository. Before flagging something as unclear, USE THE CODEBASE to answer your own questions. For example, if the issue references a database table, schema, API endpoint, or module — search for it, read the relevant files, and use what you find. If something is still genuinely unclear after checking the codebase, it is OK to ask for clarification.
+
 Evaluate against these criteria:
 1. Has clear acceptance criteria or expected behavior described
 2. Has bounded scope that can be implemented in a single PR
-3. Has enough technical context to begin without major assumptions
+3. Has enough technical context (between the issue and the codebase) to begin without major assumptions
 
 Issue #${ISSUE_NUMBER}: ${TITLE}
 
@@ -62,12 +64,14 @@ Comments:
 ${COMMENTS}${IMAGE_PROMPT}
 
 Respond with ONLY a JSON object (no markdown, no code fences):
-- If clear: {\"status\": \"clear\", \"summary\": \"<brief summary of what needs to be done>\"}
-- If unclear: {\"status\": \"needs_clarification\", \"questions\": [\"<specific question 1>\", \"<specific question 2>\", ...]}
+- If clear: {\"status\": \"clear\", \"summary\": \"<brief summary of what needs to be done>\", \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
+- If unclear: {\"status\": \"needs_clarification\", \"questions\": [\"<specific question 1>\", ...], \"assumptions\": [\"<assumption 1>\", ...]}
+
+The \"assumptions\" field should list any assumptions you made based on the codebase or conventions you observed (e.g. \"Assumed CRUD follows the same pattern as the existing professionals page\"). This helps the user verify your reasoning.
 "
 
 echo "Starting Claude Code assessment..." >&2
-RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT" 2>/dev/null) || true
+RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Claude Code finished." >&2
 
 # Clean up downloaded images
