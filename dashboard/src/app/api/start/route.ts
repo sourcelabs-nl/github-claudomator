@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
     addNotification(ticket.id, "needs_clarification", `Planning raised doubts for #${ticket.issue_number}`);
     try {
       postIssueComment(repo, issue.number, `Automation: Planning paused — needs clarification\n\n${doubtsText}`);
-    } catch { /* best effort */ }
+    } catch (err) { console.error(`Failed to post doubts comment for #${ticket.issue_number}:`, err); }
     return NextResponse.json({ state: "needs_clarification" });
   }
 
@@ -97,7 +97,7 @@ export async function POST(req: NextRequest) {
     addNotification(ticket.id, "needs_clarification", `Planning needs clarification for #${ticket.issue_number}`);
     try {
       postIssueComment(repo, issue.number, `Automation: Planning paused — needs clarification\n\n${fullText}`);
-    } catch { /* best effort */ }
+    } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
     return NextResponse.json({ state: "needs_clarification" });
   }
 
@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
 
   try {
     postIssueComment(repo, issue.number, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
-  } catch { /* best effort */ }
+  } catch (err) { console.error(`Failed to post plan-ready comment for #${ticket.issue_number}:`, err); }
 
   return NextResponse.json({ state: "plan_ready", pr_url: prUrl });
 }

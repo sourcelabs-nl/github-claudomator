@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   try {
     const parsed = JSON.parse(result.stdout.trim());
     warning = parsed.warning;
-  } catch { /* ignore */ }
+  } catch (err) { console.error(`Failed to parse restart script output for #${ticket.issue_number}:`, err); }
 
   // Reset ticket to assessed state
   updateTicketState(ticket.id, "assessed", {

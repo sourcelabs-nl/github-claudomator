@@ -68,6 +68,21 @@ fi
 FINAL_RESULT=""
 STREAMED=false
 
+# Use a FIFO so we can track the claude PID and kill it on interrupt
+FIFO=$(mktemp -u)
+mkfifo "$FIFO"
+
+claude -p "$PROMPT" --output-format stream-json --verbose --dangerously-skip-permissions "$@" 2>&2 > "$FIFO" &
+CLAUDE_PID=$!
+
+# Clean up claude process and FIFO on exit/signal
+cleanup() {
+  kill "$CLAUDE_PID" 2>/dev/null || true
+  wait "$CLAUDE_PID" 2>/dev/null || true
+  rm -f "$FIFO"
+}
+trap cleanup EXIT TERM INT
+
 while IFS= read -r line; do
   TYPE=$(echo "$line" | jq -r '.type // empty' 2>/dev/null) || continue
 
@@ -91,7 +106,9 @@ while IFS= read -r line; do
       fi
       ;;
   esac
-done < <(claude -p "$PROMPT" --output-format stream-json --verbose --dangerously-skip-permissions "$@" 2>&2 || true)
+done < "$FIFO"
+
+wait "$CLAUDE_PID" 2>/dev/null || true
 
 if [ "$STREAMED" = true ]; then
   echo "" >&2

@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
       addNotification(ticket.id, "pr_created", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
       try {
         postIssueComment(config.target.repo, ticket.issue_number, `Automation: Implementation complete. PR is ready for review: ${impl.pr_url}`);
-      } catch { /* best effort */ }
+      } catch (err) { console.error(`Failed to post implementation comment for #${ticket.issue_number}:`, err); }
     } else {
       updateTicketState(ticket.id, "blocked", { questions: impl.error ?? "Unknown error" });
       addNotification(ticket.id, "blocked", `Implementation blocked for #${ticket.issue_number}`);

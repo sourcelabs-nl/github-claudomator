@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
 
   try {
     postIssueComment(repo, issue.number, `## Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the **Automation Dashboard** to start implementation.`);
-  } catch { /* best effort */ }
+  } catch (err) { console.error(`Failed to post plan-ready comment for #${issue_number}:`, err); }
 
   return NextResponse.json({ state: "plan_ready", pr_url: prUrl });
 }

@@ -160,7 +160,7 @@ function TicketMenu({ items, size = "sm" }: { items: MenuItem[]; size?: "sm" | "
   );
 }
 
-function NotificationBell({ notifications }: { notifications: Notification[] }) {
+function NotificationBell({ notifications, onClear }: { notifications: Notification[]; onClear: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -192,8 +192,16 @@ function NotificationBell({ notifications }: { notifications: Notification[] }) 
       </button>
       {open && (
         <div className="absolute right-0 mt-1 w-80 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10">
-          <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-800 dark:text-gray-200">
-            Notifications
+          <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
+            <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">Notifications</span>
+            {notifications.length > 0 && (
+              <button
+                onClick={onClear}
+                className="text-xs text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+              >
+                Clear all
+              </button>
+            )}
           </div>
           <div className="max-h-96 overflow-y-auto">
             {notifications.length === 0 ? (
@@ -610,6 +618,11 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  async function handleClearNotifications() {
+    await fetch("/api/notifications", { method: "DELETE" });
+    await fetchData();
+  }
+
   async function handleReset() {
     if (!confirm("Reset all tickets and notifications?")) return;
     await fetch("/api/reset", { method: "POST" });
@@ -714,7 +727,7 @@ export default function Home() {
           >
             {scanning ? "Refreshing..." : "Refresh"}
           </button>
-          <NotificationBell notifications={notifications} />
+          <NotificationBell notifications={notifications} onClear={handleClearNotifications} />
           <button
             onClick={toggleDarkMode}
             className="px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 rounded-lg transition-colors"

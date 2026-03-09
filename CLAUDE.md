@@ -51,3 +51,7 @@ Any destructive or non-reversible action MUST require explicit user consent befo
 - Dropping or resetting data
 
 Never perform these actions automatically in scripts or API endpoints. Always prompt the user for confirmation first.
+
+## MANDATORY: No Silent Exception Swallowing
+
+Never use `catch { /* best effort */ }` or similar patterns that silently swallow exceptions. All catch blocks MUST log the error with `console.error` so failures are visible in the dashboard logs. Silent catches hide bugs and make debugging impossible.

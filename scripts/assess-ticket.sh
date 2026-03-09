@@ -64,13 +64,13 @@ Comments:
 ${COMMENTS}${IMAGE_PROMPT}
 
 Respond with ONLY a JSON object (no markdown, no code fences):
-- If clear: {\"status\": \"clear\", \"summary\": \"<one-line description>\", \"steps\": [\"<step 1>\", \"<step 2>\", ...], \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
+- If clear: {\"status\": \"clear\", \"summary\": \"<detailed summary>\", \"steps\": [\"<step 1>\", \"<step 2>\", ...], \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
 - If unclear: {\"status\": \"needs_clarification\", \"questions\": [\"<specific question 1>\", ...], \"assumptions\": [\"<assumption 1>\", ...]}
 
 Guidelines for the fields:
-- \"summary\": A single sentence describing the overall goal.
-- \"steps\": A list of concrete implementation steps (e.g. \"Add OAS endpoints for CRUD operations\", \"Build React list+form page\"). Keep each step short.
-- \"assumptions\": List any assumptions you made based on the codebase or conventions you observed (e.g. \"Assumed CRUD follows the same pattern as the existing professionals page\"). This helps the user verify your reasoning.
+- \"summary\": A detailed paragraph explaining what needs to be done and why. Reference specific files, patterns, and technical details you found in the codebase (e.g. \"The allowance_types table has columns: id, name, displayName, active. The existing Professionals page at src/pages/professionals/ uses a DataTable+Dialog CRUD pattern that should be followed.\"). The goal is to give the reviewer enough context to approve or reject without having to dig into the code themselves.
+- \"steps\": A list of concrete implementation steps with enough detail to act on (e.g. \"Add CRUD endpoints in the OAS spec at openapi/spec.yaml following the existing /professionals pattern\", \"Create AllowanceTypesPage component using DataTable and FormDialog like src/pages/professionals/ProfessionalsPage.tsx\").
+- \"assumptions\": List any assumptions you made based on the codebase or conventions you observed (e.g. \"Assumed CRUD follows the same pattern as the existing professionals page based on similar entity pages\"). This helps the user verify your reasoning.
 "
 
 echo "Starting Claude Code assessment..." >&2

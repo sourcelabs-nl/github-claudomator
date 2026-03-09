@@ -55,6 +55,9 @@ export function getDb(): Database.Database {
     if (!columns.some((c) => c.name === "description")) {
       _db.exec("ALTER TABLE tickets ADD COLUMN description TEXT");
     }
+    if (!columns.some((c) => c.name === "assessment_comment_id")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN assessment_comment_id INTEGER");
+    }
   }
   return _db;
 }
@@ -84,6 +87,7 @@ export interface Ticket {
   pr_url: string | null;
   feedback: string | null;
   clarification_comment_id: number | null;
+  assessment_comment_id: number | null;
   description: string | null;
   created_at: string;
   updated_at: string;
@@ -119,7 +123,7 @@ export function upsertTicket(issueNumber: number, repo: string, title: string, s
   return db.prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?").get(issueNumber, repo) as Ticket;
 }
 
-export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number }): void {
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number }): void {
   const sets = ["state = ?", "updated_at = datetime('now')"];
   const params: unknown[] = [state];
 
@@ -143,6 +147,10 @@ export function updateTicketState(id: number, state: TicketState, extra?: { plan
     sets.push("clarification_comment_id = ?");
     params.push(extra.clarification_comment_id);
   }
+  if (extra?.assessment_comment_id !== undefined) {
+    sets.push("assessment_comment_id = ?");
+    params.push(extra.assessment_comment_id);
+  }
   params.push(id);
 
   getDb().prepare(`UPDATE tickets SET ${sets.join(", ")} WHERE id = ?`).run(...params);
@@ -160,6 +168,10 @@ export function addNotification(ticketId: number | null, eventType: string, mess
 
 export function getRecentNotifications(limit = 50): Notification[] {
   return getDb().prepare("SELECT * FROM notifications ORDER BY created_at DESC LIMIT ?").all(limit) as Notification[];
+}
+
+export function clearNotifications(): void {
+  getDb().prepare("DELETE FROM notifications").run();
 }
 
 export interface TicketLog {

@@ -3,6 +3,7 @@ import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, postIssueComment } from "@/lib/github";
 import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getDb } from "@/lib/db";
 import { runScript } from "@/lib/runner";
+import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
 
 export async function POST() {
   const config = getConfig();
@@ -102,18 +103,19 @@ async function assessTickets(
           if (commentId) {
             updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
           }
-        } catch { /* best effort */ }
+        } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
       } else {
-        const parts: string[] = [assessment.summary ?? ""];
-        if (assessment.steps?.length) {
-          parts.push("\nSteps:\n" + assessment.steps.map((s: string) => `• ${s}`).join("\n"));
-        }
-        if (assessment.assumptions?.length) {
-          parts.push("\nAssumptions:\n" + assessment.assumptions.map((a: string) => `• ${a}`).join("\n"));
-        }
-        const summary = parts.join("\n");
+        const summary = formatAssessmentSummary(assessment);
         updateTicketState(ticket.id, "assessed", { plan_summary: summary });
         addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
+
+        try {
+          const commentBody = formatAssessmentComment(assessment);
+          const commentId = postIssueComment(repo, issue.number, commentBody);
+          if (commentId) {
+            updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
+          }
+        } catch (err) { console.error(`Failed to post assessment comment for #${ticket.issue_number}:`, err); }
       }
     } catch (err) {
       updateTicketState(ticket.id, "blocked", { questions: `Assessment error: ${String(err)}` });

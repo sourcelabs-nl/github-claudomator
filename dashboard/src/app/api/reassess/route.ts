@@ -3,6 +3,7 @@ import { getTicketById, updateTicketState, addNotification, appendStageDivider }
 import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, postIssueComment, getIssueCommentBody, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
+import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
 
 export async function POST(req: NextRequest) {
   const { id, feedback } = await req.json();
@@ -25,13 +26,13 @@ export async function POST(req: NextRequest) {
             updateIssueComment(config.target.repo, ticket.clarification_comment_id, updatedBody);
           }
         }
-      } catch { /* best effort */ }
+      } catch (err) { console.error(`Failed to update clarification comment for #${ticket.issue_number}:`, err); }
     }
 
     try {
       const commentBody = `## Automation: User Feedback\n\n${feedback.trim()}`;
       postIssueComment(config.target.repo, ticket.issue_number, commentBody);
-    } catch { /* best effort */ }
+    } catch (err) { console.error(`Failed to post feedback comment for #${ticket.issue_number}:`, err); }
   }
 
   // Re-fetch the issue to get latest comments (including the feedback we just posted)
@@ -79,15 +80,27 @@ export async function POST(req: NextRequest) {
       if (commentId) {
         updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
       }
-    } catch { /* best effort */ }
+    } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
 
     return NextResponse.json({ state: "needs_clarification" });
   }
 
   // Clear — mark as assessed
-  const summary = assessment.summary ?? "";
+  const summary = formatAssessmentSummary(assessment);
   updateTicketState(ticket.id, "assessed", { plan_summary: summary });
   addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
+
+  try {
+    const commentBody = formatAssessmentComment(assessment);
+    if (ticket.assessment_comment_id) {
+      updateIssueComment(config.target.repo, ticket.assessment_comment_id, commentBody);
+    } else {
+      const commentId = postIssueComment(config.target.repo, ticket.issue_number, commentBody);
+      if (commentId) {
+        updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
+      }
+    }
+  } catch (err) { console.error(`Failed to post/update assessment comment for #${ticket.issue_number}:`, err); }
 
   return NextResponse.json({ state: "assessed" });
 }

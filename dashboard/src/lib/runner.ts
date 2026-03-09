@@ -65,13 +65,29 @@ export function runScript(
 
 export function interruptScript(ticketId: number): boolean {
   const child = runningProcesses.get(ticketId);
-  if (!child) return false;
+  if (!child || !child.pid) return false;
+
+  const pid = child.pid;
+
   // Kill the entire process group to catch child processes (e.g. claude)
   try {
-    process.kill(-child.pid!, "SIGTERM");
-  } catch {
+    process.kill(-pid, "SIGTERM");
+  } catch (err) {
+    console.error(`Failed to kill process group -${pid}, falling back to direct kill:`, err);
     child.kill("SIGTERM");
   }
+
+  // Escalate to SIGKILL after 3 seconds if still running
+  setTimeout(() => {
+    try {
+      process.kill(-pid, 0); // check if still alive
+      console.error(`Process group -${pid} still alive after SIGTERM, sending SIGKILL`);
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      // Process already dead — good
+    }
+  }, 3000);
+
   return true;
 }
 
