@@ -38,12 +38,6 @@ cd "$WORK_DIR"
 DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
 git fetch origin --prune 2>&1 >&2
 
-# Fail if remote branch already exists
-if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
-  jq -n --arg branch "$BRANCH_NAME" '{"status": "error", "error": ("Remote branch already exists: " + $branch + ". Delete it manually on GitHub before restarting planning.")}'
-  exit 0
-fi
-
 # Clean up any pre-existing local worktree and branch
 if [ -d "$WORKTREE_DIR" ]; then
   echo "Cleaning up existing worktree..." >&2
@@ -51,12 +45,14 @@ if [ -d "$WORKTREE_DIR" ]; then
 fi
 git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
 
-# Create fresh worktree with a new branch from the default branch
+# Create worktree — reuse existing remote branch or create fresh from default branch
 mkdir -p "$PROJECT_ROOT/work/worktrees"
-git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>&1 >&2 || {
-  # Branch might already exist on remote
-  git worktree add "$WORKTREE_DIR" "$BRANCH_NAME" 2>&1 >&2
-}
+if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
+  echo "Reusing existing remote branch ${BRANCH_NAME}..." >&2
+  git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${BRANCH_NAME}" 2>&1 >&2
+else
+  git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
+fi
 cd "$WORKTREE_DIR"
 
 # Download any screenshots from the issue body

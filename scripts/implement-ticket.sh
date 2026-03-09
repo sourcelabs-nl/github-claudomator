@@ -25,26 +25,47 @@ CHANGE_NAME="issue-${ISSUE_NUMBER}-${CHANGE_NAME}"
 BRANCH_NAME="automation/${CHANGE_NAME}"
 WORKTREE_DIR="$PROJECT_ROOT/work/worktrees/${CHANGE_NAME}"
 
+# Determine repo work directory
+if [ -n "$REPO" ]; then
+  REPO_NAME="${REPO##*/}"
+else
+  REPO_NAME=$(grep 'repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
+  REPO_NAME="${REPO_NAME##*/}"
+fi
+WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
+
+# Recreate worktree if missing or invalid
+NEEDS_RECREATE=false
 if [ ! -d "$WORKTREE_DIR" ]; then
-  echo '{"status": "error", "error": "Worktree not found. Run planning first."}'
-  exit 1
+  NEEDS_RECREATE=true
+elif ! (cd "$WORKTREE_DIR" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
+  NEEDS_RECREATE=true
+  rm -rf "$WORKTREE_DIR"
+elif [ "$(cd "$WORKTREE_DIR" && basename "$(git rev-parse --show-toplevel 2>/dev/null)")" = "automation" ]; then
+  NEEDS_RECREATE=true
+  rm -rf "$WORKTREE_DIR"
+fi
+
+if [ "$NEEDS_RECREATE" = true ]; then
+  echo "Recreating worktree from remote branch..." >&2
+  if [ ! -d "$WORK_DIR" ]; then
+    echo '{"status": "error", "error": "Target repo not cloned. Run planning first."}'
+    exit 1
+  fi
+  cd "$WORK_DIR"
+  git fetch origin --prune 2>&1 >&2
+  if ! git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
+    echo '{"status": "error", "error": "Remote branch not found. Run planning first."}'
+    exit 1
+  fi
+  # Clean up stale worktree/branch refs
+  git worktree prune 2>&1 >&2 || true
+  git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
+  mkdir -p "$PROJECT_ROOT/work/worktrees"
+  git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${BRANCH_NAME}" 2>&1 >&2
 fi
 
 cd "$WORKTREE_DIR"
-
-# Verify this is actually a git worktree (not just an empty directory)
-if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  echo '{"status": "error", "error": "Worktree directory exists but is not a valid git worktree. Restart the ticket to recreate it."}'
-  exit 1
-fi
-
-# Verify we're in the right repo (not the automation repo)
-WORKTREE_REPO=$(basename "$(git rev-parse --show-toplevel 2>/dev/null)")
-if [ "$WORKTREE_REPO" = "automation" ]; then
-  echo '{"status": "error", "error": "Worktree resolves to the automation repo instead of the target repo. Restart the ticket to recreate it."}'
-  exit 1
-fi
-
 git pull 2>&1 >&2 || true
 
 # Run Claude Code headless with /opsx:apply
