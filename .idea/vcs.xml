@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="VcsDirectoryMappings">
+    <mapping directory="" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/work/sourcelabs-administration" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/work/worktrees/issue-1-admin-should-be-able-to-reject-hours-that-have-already-been-approved" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/work/worktrees/issue-171-add-button-to-copy-previous-week" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/work/worktrees/issue-179-admin-should-be-able-to-reject-already-approved-hours" vcs="Git" />
+    <mapping directory="$PROJECT_DIR$/work/worktrees/issue-189-admin-should-be-able-to-reject-hours-that-have-already-been-approved" vcs="Git" />
+  </component>
+</project>
