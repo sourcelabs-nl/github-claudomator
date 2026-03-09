@@ -4,6 +4,7 @@ set -euo pipefail
 ISSUE_NUMBER="$1"
 TITLE="$2"
 BODY="$3"
+ASSESSMENT="${4:-}"
 REPO="${REPO:-}"
 
 # Allow nested claude invocation
@@ -70,10 +71,22 @@ $(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
   fi
 fi
 
+# Build assessment block if available
+ASSESSMENT_BLOCK=""
+if [ -n "$ASSESSMENT" ]; then
+  ASSESSMENT_BLOCK="
+
+The following assessment has already been performed on this ticket. Use it to inform your planning — respect the identified steps, assumptions, and codebase context:
+
+${ASSESSMENT}
+
+"
+fi
+
 # Run Claude Code headless with /opsx:ff
 PROMPT="IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing acceptance criteria, missing technical context, or has insufficient detail to produce a confident plan — you MUST STOP IMMEDIATELY. Do NOT guess or make assumptions. Instead, output ONLY a JSON object (no markdown, no code fences) listing the specific questions that need answers:
 {\"status\": \"needs_clarification\", \"questions\": [\"Question 1\", \"Question 2\"]}
-${IMAGE_PROMPT}
+${IMAGE_PROMPT}${ASSESSMENT_BLOCK}
 Only if the ticket is fully clear and you can confidently plan it, proceed with: /opsx:ff ${CHANGE_NAME} — ${TITLE}. ${BODY}"
 echo "Starting Claude Code planning..." >&2
 echo "Working directory: $(pwd)" >&2

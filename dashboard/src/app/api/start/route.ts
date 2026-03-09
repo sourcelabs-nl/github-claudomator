@@ -52,6 +52,7 @@ export async function POST(req: NextRequest) {
     String(issue.number),
     issue.title,
     issue.body,
+    ticket.plan_summary ?? "",
   ], { REPO: repo }, ticket.id);
 
   // The script outputs JSON via jq at the end, but git/gh output may precede it in stdout.
