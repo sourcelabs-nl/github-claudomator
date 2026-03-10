@@ -179,6 +179,35 @@ The dashboard SHALL display a collapsible log panel directly below each ticket t
 - **WHEN** new log output arrives while the panel is expanded
 - **THEN** the log container scrolls internally to show the latest output without scrolling the page
 
+### Requirement: Formatted log output
+The log panel SHALL format log content for readability instead of displaying raw text. JSON blocks SHALL be detected, parsed, and pretty-printed with indentation. Stage dividers and cost/duration metadata SHALL be visually styled.
+
+#### Scenario: JSON blocks are pretty-printed
+- **WHEN** log output contains a JSON object or array (starting with `{` or `[`)
+- **THEN** the JSON is parsed and displayed with 2-space indentation
+- **AND** it is visually distinguished with a left blue border accent and blue text color
+
+#### Scenario: Multi-line JSON is handled correctly
+- **WHEN** a JSON object spans multiple lines (e.g. arrays with line breaks between elements)
+- **THEN** the formatter accumulates lines by tracking brace/bracket depth until the block is complete
+- **AND** the complete block is parsed and pretty-printed as a single unit
+
+#### Scenario: Invalid JSON-like text falls back to plain text
+- **WHEN** accumulated lines starting with `{` or `[` do not form valid JSON
+- **THEN** the lines are rendered as plain text without formatting errors
+
+#### Scenario: Stage dividers are styled
+- **WHEN** log output contains a stage divider line (e.g. `--- Planning ---`, `--- Re-assessment ---`)
+- **THEN** it is rendered in purple bold text at a slightly larger font size
+
+#### Scenario: Cost/duration metadata is styled
+- **WHEN** log output contains a cost line (e.g. `[Cost: $0.12, Duration: 3400ms]`)
+- **THEN** it is rendered in green with medium font weight
+
+#### Scenario: Regular text is unaffected
+- **WHEN** log output contains plain text lines (progress messages, file paths, etc.)
+- **THEN** they are rendered as-is with the standard stream-based coloring (yellow for stderr, cyan for hooks)
+
 ### Requirement: Ticket list sorted by actionable state
 The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, pr_created, blocked, rejected, archived). Within the same state, newer tickets appear first.
 

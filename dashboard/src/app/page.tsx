@@ -402,7 +402,7 @@ function TicketLogPanel({ ticketId, state, variant = "default" }: { ticketId: nu
           >
             {logs.map((l) => (
               <span key={l.id} className={l.stream === "stderr" ? "text-yellow-600 dark:text-yellow-400" : l.stream === "hook" ? "text-cyan-600 dark:text-cyan-400" : ""}>
-                {l.content}
+                {formatLogContent(l.content)}
               </span>
             ))}
           </pre>
@@ -410,6 +410,106 @@ function TicketLogPanel({ ticketId, state, variant = "default" }: { ticketId: nu
       </div>
     </div>
   );
+}
+
+/** Format a log content string: pretty-print JSON blocks, style dividers and metadata lines. */
+function formatLogContent(content: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const lines = content.split("\n");
+  let key = 0;
+  let jsonBuffer: string[] = [];
+  let braceDepth = 0;
+  let bracketDepth = 0;
+
+  function flushJson() {
+    const raw = jsonBuffer.join("\n");
+    jsonBuffer = [];
+    braceDepth = 0;
+    bracketDepth = 0;
+    try {
+      const parsed = JSON.parse(raw);
+      const pretty = JSON.stringify(parsed, null, 2);
+      parts.push(
+        <span key={key++} className="block my-1 pl-2 border-l-2 border-blue-400/40 text-blue-700 dark:text-blue-300">
+          {pretty}
+        </span>
+      );
+    } catch {
+      // Not valid JSON after all — render lines as plain text
+      for (const l of raw.split("\n")) {
+        pushTextLine(l);
+      }
+    }
+  }
+
+  function pushTextLine(line: string) {
+    if (parts.length > 0) parts.push("\n");
+    const trimmed = line.trim();
+
+    // Stage dividers: "--- Planning ---"
+    if (/^-{2,}\s+.+\s+-{2,}$/.test(trimmed)) {
+      parts.push(
+        <span key={key++} className="block text-[11px] font-semibold text-purple-600 dark:text-purple-400 py-0.5">
+          {line}
+        </span>
+      );
+    // Cost/duration line: "[Cost: $0.12, Duration: 3400ms]"
+    } else if (/^\[Cost:/.test(trimmed)) {
+      parts.push(
+        <span key={key++} className="text-green-600 dark:text-green-400 font-medium">
+          {line}
+        </span>
+      );
+    } else {
+      parts.push(<span key={key++}>{line}</span>);
+    }
+  }
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+
+    // Start accumulating a JSON block when a line begins with { or [
+    if (jsonBuffer.length === 0 && (trimmed.startsWith("{") || trimmed.startsWith("["))) {
+      jsonBuffer.push(line);
+      for (const ch of trimmed) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+        else if (ch === "[") bracketDepth++;
+        else if (ch === "]") bracketDepth--;
+      }
+      if (braceDepth <= 0 && bracketDepth <= 0) {
+        flushJson();
+      }
+      continue;
+    }
+
+    // Continue accumulating JSON
+    if (jsonBuffer.length > 0) {
+      jsonBuffer.push(line);
+      for (const ch of trimmed) {
+        if (ch === "{") braceDepth++;
+        else if (ch === "}") braceDepth--;
+        else if (ch === "[") bracketDepth++;
+        else if (ch === "]") bracketDepth--;
+      }
+      if (braceDepth <= 0 && bracketDepth <= 0) {
+        flushJson();
+      }
+      continue;
+    }
+
+    // Regular text line
+    pushTextLine(line);
+  }
+
+  // Flush any remaining JSON buffer (incomplete block — render as text)
+  if (jsonBuffer.length > 0) {
+    for (const l of jsonBuffer) {
+      pushTextLine(l);
+    }
+  }
+
+  return parts;
 }
 
 function CollapsibleSection({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
