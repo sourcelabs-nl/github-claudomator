@@ -3,6 +3,13 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 
+const mdComponents = {
+  h1: ({ children, ...props }: React.ComponentPropsWithoutRef<"h4">) => <h4 className="text-xs font-semibold" {...props}>{children}</h4>,
+  h2: ({ children, ...props }: React.ComponentPropsWithoutRef<"h4">) => <h4 className="text-xs font-semibold" {...props}>{children}</h4>,
+  h3: ({ children, ...props }: React.ComponentPropsWithoutRef<"h5">) => <h5 className="text-xs font-semibold" {...props}>{children}</h5>,
+  h4: ({ children, ...props }: React.ComponentPropsWithoutRef<"h6">) => <h6 className="text-xs font-medium" {...props}>{children}</h6>,
+};
+
 interface Ticket {
   id: number;
   issue_number: number;
@@ -1193,33 +1200,33 @@ export default function Home() {
                 )}
 
                 {selectedTicket.description && (
-                  <div>
-                    <p className="text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
-                      {selectedTicket.description}
-                    </p>
-                  </div>
+                  <CollapsibleSection title="Description" defaultOpen>
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs prose-p:my-1 prose-headings:my-1.5 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 dark:prose-invert max-w-none">
+                      <ReactMarkdown components={mdComponents}>{selectedTicket.description}</ReactMarkdown>
+                    </div>
+                  </CollapsibleSection>
                 )}
 
                 {selectedTicket.assessment_summary?.trim() && (
                   <CollapsibleSection title="Assessment Summary">
-                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs dark:prose-invert max-w-none whitespace-pre-wrap">
-                      <ReactMarkdown>{selectedTicket.assessment_summary}</ReactMarkdown>
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs prose-p:my-1 prose-headings:my-1.5 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 dark:prose-invert max-w-none">
+                      <ReactMarkdown components={mdComponents}>{selectedTicket.assessment_summary}</ReactMarkdown>
                     </div>
                   </CollapsibleSection>
                 )}
 
                 {selectedTicket.plan_summary?.trim() && (
                   <CollapsibleSection title="Plan Summary">
-                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs dark:prose-invert max-w-none whitespace-pre-wrap">
-                      <ReactMarkdown>{selectedTicket.plan_summary}</ReactMarkdown>
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs prose-p:my-1 prose-headings:my-1.5 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 dark:prose-invert max-w-none">
+                      <ReactMarkdown components={mdComponents}>{selectedTicket.plan_summary}</ReactMarkdown>
                     </div>
                   </CollapsibleSection>
                 )}
 
                 {selectedTicket.implementation_summary?.trim() && (
                   <CollapsibleSection title="Implementation Summary">
-                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs dark:prose-invert max-w-none whitespace-pre-wrap">
-                      <ReactMarkdown>{selectedTicket.implementation_summary}</ReactMarkdown>
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs prose-p:my-1 prose-headings:my-1.5 prose-ul:my-1 prose-ol:my-1 prose-li:my-0.5 dark:prose-invert max-w-none">
+                      <ReactMarkdown components={mdComponents}>{selectedTicket.implementation_summary}</ReactMarkdown>
                     </div>
                   </CollapsibleSection>
                 )}
