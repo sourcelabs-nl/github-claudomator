@@ -53,6 +53,7 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
   pr_created: { label: "Implemented", color: "bg-emerald-600" },
   blocked: { label: "Blocked", color: "bg-red-600" },
   rejected: { label: "Rejected", color: "bg-gray-600" },
+  dismissed: { label: "Dismissed", color: "bg-gray-400" },
   archived: { label: "Archived", color: "bg-gray-500" },
 };
 
@@ -71,7 +72,8 @@ const STATE_SORT_ORDER: Record<string, number> = {
   pr_created: 8,
   blocked: 9,
   rejected: 10,
-  archived: 11,
+  dismissed: 11,
+  archived: 12,
 };
 
 function getTicketStatusLine(ticket: Ticket): string | null {
@@ -113,6 +115,7 @@ const menuIcons = {
   reject: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>,
   restart: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>,
   reimplement: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l5.653-4.655m5.083-.577 3.358-3.358A1.83 1.83 0 0 0 14.56 6.3l-3.359 3.359m3.094 3.511c.063.15.098.317.098.49 0 .9-.448 1.334-1.177 1.694" /></svg>,
+  dismiss: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636" /></svg>,
 };
 
 function TicketMenu({ items, size = "sm", align = "left" }: { items: MenuItem[]; size?: "sm" | "md"; align?: "left" | "right" }) {
@@ -870,42 +873,49 @@ export default function Home() {
   }
 
   function getTicketMenuItems(ticket: Ticket): MenuItem[] {
+    const items: MenuItem[] = [];
     switch (ticket.state) {
       case "assessed":
-        return [
+        items.push(
           { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
           { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
-          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
-        ];
+        );
+        break;
       case "needs_clarification":
-        return [
+        items.push(
           { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
-          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
-        ];
+        );
+        break;
       case "plan_ready":
-        return [
-          ...(ticket.pr_url ? [{ label: "Review Plan PR", icon: menuIcons.externalLink, href: ticket.pr_url }] : []),
+        if (ticket.pr_url) items.push({ label: "Review Plan PR", icon: menuIcons.externalLink, href: ticket.pr_url });
+        items.push(
           { label: "Reject", icon: menuIcons.reject, onClick: () => handleReject(ticket.id) },
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
-        ];
+        );
+        break;
       case "blocked":
-        return [
+        items.push(
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
-        ];
+        );
+        break;
       case "pr_created":
-        return [
+        items.push(
           { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
           { label: "Re-implement", icon: menuIcons.reimplement, onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
-        ];
-      default:
-        return [
-          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
-        ];
+        );
+        break;
+      case "rejected":
+        items.push(
+          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
+        );
+        break;
     }
+    if (ticket.state !== "dismissed") {
+      items.push({ label: "Dismiss", icon: menuIcons.dismiss, onClick: () => handleDismiss(ticket.id) });
+    }
+    items.push({ label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) });
+    return items;
   }
 
   function renderTicketActions(ticket: Ticket) {
@@ -1111,6 +1121,18 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  async function handleDismiss(id: number) {
+    if (!confirm("Dismiss this ticket? This will clean up any worktree and mark it as dismissed.")) return;
+    setActionInProgress({ id, action: "dismiss" });
+    await fetch("/api/dismiss", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    await fetchData();
+    setActionInProgress(null);
+  }
+
   async function handleSync(id: number) {
     setActionInProgress({ id, action: "sync" });
     await fetch("/api/sync", {
@@ -1212,7 +1234,7 @@ export default function Home() {
                       >
                         {STATE_BADGES[ticket.state]?.label ?? ticket.state}
                       </span>
-                      <TicketMenu items={getTicketMenuItems(ticket)} />
+                      <TicketMenu items={getTicketMenuItems(ticket)} align="right" />
                     </div>
                   </div>
 
@@ -1232,7 +1254,7 @@ export default function Home() {
                   )}
 
                   {/* Inline log panel */}
-                  {ticket.state !== "archived" && (
+                  {ticket.state !== "archived" && ticket.state !== "dismissed" && (
                     <TicketLogPanel ticketId={ticket.id} state={ticket.state} variant="terminal" />
                   )}
                 </div>

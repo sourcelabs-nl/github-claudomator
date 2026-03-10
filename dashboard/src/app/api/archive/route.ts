@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification } from "@/lib/db";
+import { getConfig } from "@/lib/config";
+import { runScript } from "@/lib/runner";
 
 export async function POST(req: NextRequest) {
   const { id } = await req.json();
@@ -7,6 +9,18 @@ export async function POST(req: NextRequest) {
 
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+
+  const config = getConfig();
+
+  // Clean up worktree and local branch
+  try {
+    await runScript("restart-ticket.sh", [
+      String(ticket.issue_number),
+      ticket.title,
+    ], { REPO: config.target.repo });
+  } catch (err) {
+    console.error(`Worktree cleanup failed for #${ticket.issue_number}:`, err);
+  }
 
   updateTicketState(ticket.id, "archived");
   addNotification(ticket.id, "archived", `Archived #${ticket.issue_number} — ${ticket.title}`);

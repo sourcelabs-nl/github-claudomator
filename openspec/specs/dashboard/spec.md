@@ -52,18 +52,23 @@ The dashboard SHALL provide a visible icon button in the header to toggle betwee
 - **THEN** dark mode is active
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, pr_created, blocked, rejected, archived) and relevant details.
+The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, pr_created, blocked, rejected, dismissed, archived) and relevant details.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
 - **THEN** they see a list of all tracked tickets with their issue number, title, current state, and timestamp of last update
 
-### Requirement: Display project name in header
-The dashboard SHALL display the target repository name (from `config.yaml`) as the heading above the ticket list, and "GitHub Claudomator" as the page title.
+### Requirement: Display project name in header with project board link
+The dashboard SHALL display the project name (from `config.yaml` `target.project_name`, falling back to the repo name) as the heading above the ticket list, linked to the GitHub project board. The page title SHALL be "GitHub Claudomator".
 
-#### Scenario: Project name shown
+#### Scenario: Project name shown with board link
 - **WHEN** the dashboard loads
-- **THEN** it fetches the project name from `/api/config` and displays it as the ticket list heading
+- **THEN** it fetches the project name and project number from `/api/config`
+- **AND** displays the project name as a link to `https://github.com/orgs/{org}/projects/{project_number}`
+
+#### Scenario: Fallback to repo name
+- **WHEN** `target.project_name` is not set in `config.yaml`
+- **THEN** the dashboard uses the repository name as the project name
 
 ### Requirement: Manual approval before planning
 The dashboard SHALL require explicit user action to start planning. A "Start" button SHALL be shown on tickets in the `assessed` or `blocked` state. Planning does not begin until the user clicks "Start".
@@ -304,16 +309,34 @@ The project SHALL configure a `PostToolUse` HTTP hook in `.claude/settings.json`
 - **THEN** `.claude/settings.json` contains a `PostToolUse` HTTP hook targeting `http://localhost:3000/api/hooks` with a 5-second timeout
 
 ### Requirement: Archive completed tickets
-The dashboard SHALL provide an "Archive" button for tickets in `pr_created` state. Archiving moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
+The dashboard SHALL provide an "Archive" button for tickets in `pr_created` state. Archiving cleans up any local worktree and branch, then moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
 
 #### Scenario: User archives a completed ticket
 - **WHEN** the user clicks "Archive" on a ticket in `pr_created` state
-- **THEN** the ticket state is updated to `archived`
+- **THEN** the local worktree and branch are cleaned up
+- **AND** the ticket state is updated to `archived`
 - **AND** a notification is created
 
 #### Scenario: Archived tickets sorted to bottom
 - **WHEN** the dashboard displays tickets
 - **THEN** tickets in `archived` state appear below all other tickets
+
+### Requirement: Dismiss tickets
+The dashboard SHALL provide a "Dismiss" option in the context menu for tickets in any state except `dismissed`. Dismissing cleans up any local worktree and branch, then moves the ticket to a `dismissed` state. The user MUST confirm before dismissing.
+
+#### Scenario: User dismisses a ticket
+- **WHEN** the user clicks "Dismiss" in the ticket menu and confirms
+- **THEN** the local worktree and branch are cleaned up
+- **AND** the ticket state is updated to `dismissed`
+- **AND** a notification is created
+
+#### Scenario: Dismissed tickets sorted to bottom
+- **WHEN** the dashboard displays tickets
+- **THEN** tickets in `dismissed` state appear below active tickets, alongside archived tickets
+
+#### Scenario: Dismissed tickets do not show output log
+- **WHEN** a dismissed ticket is selected
+- **THEN** the log panel is not shown
 
 ### Requirement: Retry blocked tickets
 The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. The retry action auto-detects which pipeline stage to resume (assessment, planning, or implementation) based on the ticket's existing data, and the button label reflects this ("Retry Assess", "Retry Plan", "Retry Implement").

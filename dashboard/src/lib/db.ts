@@ -83,6 +83,7 @@ export type TicketState =
   | "pr_created"
   | "blocked"
   | "rejected"
+  | "dismissed"
   | "archived";
 
 export interface Ticket {

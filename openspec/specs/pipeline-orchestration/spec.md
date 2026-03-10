@@ -102,7 +102,7 @@ The system SHALL maintain a SQLite database with:
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, pr_created, blocked, rejected, archived.
+Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, pr_created, blocked, rejected, dismissed, archived.
 
 The database uses WAL mode for concurrent read/write access. Migrations are handled inline — new columns are added on startup if they don't exist.
 
