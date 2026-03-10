@@ -6,11 +6,11 @@ Automated pipeline that picks up GitHub issues from a Project board, assesses an
 
 ## How It Works
 
-1. **Scan** — Fetches issues from the "Ready" column of a GitHub Project board and auto-clones the target repo if needed
-2. **Assess** — Claude Code evaluates the ticket, determines if it has enough detail, and produces an assessment summary. If details are missing, it posts clarification questions as GitHub comments
+1. **Scan** — Fetches issues from the "Ready" column of a GitHub Project board, updates existing tickets with latest data, and automatically triggers assessment for new tickets
+2. **Assess** — Claude Code auto-clones the target repo if needed, then evaluates the ticket with full codebase access. It produces an assessment summary or posts clarification questions as GitHub comments if details are missing
 3. **Plan** — Claude Code creates OpenSpec artifacts (proposal, design, specs, tasks) in a git worktree and opens a draft PR for review
-4. **Review** — You review the plan on the dashboard, optionally provide instructions, then approve or reject
-5. **Implement** — Claude Code implements the tasks in the worktree, runs tests and linters, then marks the PR as ready for review
+4. **Review** — You review the plan on the dashboard, then approve or reject
+5. **Implement** — You approve with optional instructions, then Claude Code implements the tasks in the worktree, runs tests and linters, and marks the PR as ready for review
 6. **Verify & Archive** — Post-implementation verification with up to 2 fix attempts, then archives the OpenSpec change
 
 Each ticket gets its own git worktree for isolation. The dashboard shows real-time streaming logs, ticket states, assessment/plan/implementation summaries, and provides action controls at every stage.
@@ -27,7 +27,7 @@ At any point a ticket can move to `needs_clarification` (with questions posted a
 
 | Action | Description |
 |---|---|
-| **Refresh** | Scan the project board for new "Ready" issues |
+| **Refresh** | Scan the project board for new "Ready" issues and auto-assess them |
 | **Start** | Begin planning an assessed ticket |
 | **Implement** | Approve a plan and trigger implementation |
 | **Provide Feedback** | Add context before re-assessing |
@@ -48,7 +48,7 @@ Dashboard (Next.js)
   → API route (e.g. /api/start)
     → runner.ts spawns bash script (e.g. assess-ticket.sh)
       → script calls claude-stream.sh with a prompt
-        → claude -p "<prompt>" --output-format stream-json --dangerously-skip-permissions
+        → claude -p "<prompt>" --output-format stream-json --verbose --dangerously-skip-permissions
           → Claude Code runs autonomously inside the sandbox
         → streams progress to stderr (visible in dashboard logs)
         → returns final JSON result to stdout
@@ -67,9 +67,9 @@ This flag is only safe when combined with **sandboxing**.
 
 Sandboxing provides OS-level filesystem and network restrictions using **Seatbelt** (macOS) or **bubblewrap** (Linux). When enabled:
 
-- Claude can only read/write within the project directory and its worktrees
+- Claude's filesystem access is restricted to allowed paths (home directory scope, not the entire system)
 - Network access is restricted
-- Claude cannot access arbitrary files on the host system
+- The exact restrictions depend on the Seatbelt (macOS) or bubblewrap (Linux) profile
 
 Without sandbox, `--dangerously-skip-permissions` gives Claude unrestricted access — **never run without it**.
 
@@ -125,7 +125,7 @@ This means you can update an issue on GitHub (add details, answer questions, ref
 The pipeline uses a local SQLite database as its single source of state. It is auto-created on first dashboard start and requires no external database setup. It stores:
 
 - **Ticket state** — current state (`queued`, `assessing`, `assessed`, `planning`, etc.), plus the assessment summary, plan summary, implementation summary, PR URL, questions, and user feedback for each ticket
-- **Process tracking** — the PID of running Claude processes, so the dashboard can interrupt them and recover from crashes. On startup, `recovery.ts` checks for orphaned PIDs (process dead but state still "assessing"/"implementing") and recovers tickets by parsing their last output
+- **Process tracking** — the PID of running Claude processes, so the dashboard can interrupt them and recover from crashes (see Process management above)
 - **Streaming logs** — every line of stdout/stderr from pipeline scripts is stored per ticket, enabling the dashboard to show real-time logs and historical logs for archived tickets
 - **Notifications** — a feed of pipeline events (assessment complete, PR created, errors) shown in the dashboard notification bell
 
