@@ -1,0 +1,105 @@
+# Ticket Fetching
+
+## Purpose
+Fetch tickets from a GitHub Project (v2) board, import them into the local database, manage repository cloning, and handle project board status updates.
+
+## Requirements
+
+### Requirement: Fetch tickets from GitHub Project board
+The system SHALL read tickets from a configured GitHub Project (v2) board's "Ready" column using the GitHub GraphQL API via `gh api graphql` with the organization-level query. It SHALL return the issue number, title, body, and comment thread for each ticket.
+
+#### Scenario: Tickets exist in Ready column
+- **WHEN** the fetch runs against a configured project board
+- **THEN** it returns a list of issues in the "Ready" column, each containing issue number, title, body, and comments
+
+#### Scenario: No tickets in Ready column
+- **WHEN** the fetch runs and the "Ready" column is empty
+- **THEN** it returns an empty list
+
+### Requirement: Import tickets with description
+The system SHALL add fetched tickets to the database in `queued` state, storing the GitHub issue body as the ticket description. Already-imported tickets SHALL have their title and description updated from the latest GitHub data.
+
+#### Scenario: New tickets imported as queued
+- **WHEN** tickets are fetched from GitHub
+- **THEN** new tickets are inserted into the database with state `queued` and their issue body stored as description
+- **AND** no further processing is triggered
+
+#### Scenario: Existing tickets updated
+- **WHEN** a ticket already exists in the database
+- **THEN** its title and description are updated with the latest data from GitHub
+
+### Requirement: Fetch single issue
+The system SHALL provide a `fetchIssue` function that fetches a single issue by number from GitHub, independent of the project board. This is used for re-assessment, planning start, and sync operations to ensure the latest issue data is passed to Claude.
+
+#### Scenario: Single issue fetched for re-assessment
+- **WHEN** the user triggers re-assessment
+- **THEN** the latest issue body and comments are fetched directly from GitHub before passing to the assessment script
+
+### Requirement: Auto-archive tickets removed from Ready column
+On refresh, the system SHALL check all pre-work tickets (`queued`, `assessing`, `assessed`, `needs_clarification`) against the current Ready column. Tickets no longer present in the Ready column are automatically archived.
+
+#### Scenario: Ticket removed from Ready column
+- **WHEN** a ticket in a pre-work state is no longer in the Ready column on refresh
+- **THEN** it is archived with a notification
+
+#### Scenario: Active tickets not affected
+- **WHEN** a ticket is in an active or post-work state (`planning`, `implementing`, `pr_created`, etc.)
+- **THEN** it is NOT auto-archived, even if it is no longer in the Ready column
+
+### Requirement: Clone or update target repository
+The system SHALL clone the target repository into `work/<repo-name>/` if it does not exist, or fetch the latest changes if it already exists. This base clone is used as the origin for git worktrees.
+
+#### Scenario: First run for a repo
+- **WHEN** the target repo has not been cloned yet
+- **THEN** the system clones it into `work/<repo-name>/`
+
+#### Scenario: Subsequent run for a repo
+- **WHEN** the target repo already exists in `work/<repo-name>/`
+- **THEN** the system fetches the latest changes
+
+### Requirement: Configuration via config.yaml
+The system SHALL read target repo URL, project number, column name mappings, pipeline settings, and dashboard port from `config.yaml` at the project root. Column names are configured under `target.columns` with keys `ready` and `in_progress`. Pipeline settings include `max_concurrent_assessments` (default 3).
+
+#### Scenario: Valid config
+- **WHEN** `config.yaml` contains `target.repo`, `target.project_number`, `target.columns.ready`, and `target.columns.in_progress`
+- **THEN** the system uses these values to query the correct project board and move tickets between columns
+
+#### Scenario: Config example
+```yaml
+target:
+  repo: "org/repo"
+  project_number: 4
+  columns:
+    ready: "Ready"
+    in_progress: "In progress"
+pipeline:
+  max_concurrent_assessments: 3
+dashboard:
+  port: 3000
+```
+
+### Requirement: Fetch includes project item IDs
+The GraphQL query SHALL return the project item ID for each issue, enabling the system to update the item's status on the project board.
+
+#### Scenario: Item IDs returned
+- **WHEN** tickets are fetched from the project board
+- **THEN** each issue includes its project item ID
+
+### Requirement: Find project item ID by issue number
+The system SHALL provide a `findProjectItemId` function that queries the project board for a specific issue's item ID, used when the item ID is not cached from the initial fetch.
+
+#### Scenario: Item ID looked up for existing ticket
+- **WHEN** a ticket needs to be moved on the project board but has no cached item ID
+- **THEN** the system queries the project board to find the item ID
+
+### Requirement: Move ticket to "In Progress" on project board
+The system SHALL move a ticket's status on the GitHub Project board to the configured `in_progress` column when the user clicks "Start" (from `assessed` or `blocked` state). This uses the GitHub GraphQL mutation `updateProjectV2ItemFieldValue`.
+
+#### Scenario: Ticket moved to In Progress
+- **WHEN** the user clicks "Start" on an assessed or blocked ticket
+- **THEN** the ticket is moved to the "In Progress" column on the GitHub Project board
+
+#### Scenario: Move fails gracefully
+- **WHEN** the project board update fails (e.g., permissions, network)
+- **THEN** planning still proceeds — the move is best-effort
+- **AND** a warning notification is created for the ticket so the failure is visible on the dashboard
