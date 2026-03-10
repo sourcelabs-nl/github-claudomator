@@ -21,7 +21,7 @@ Each ticket gets its own git worktree for isolation. The dashboard shows real-ti
 queued → assessing → assessed → planning → plan_ready → approved → implementing → pr_created → archived
 ```
 
-At any point a ticket can move to `needs_clarification` (with questions posted as GitHub comments) or `blocked` (with error details). Blocked tickets can be retried — the retry action automatically detects which stage to resume (assess, plan, or implement).
+At any point a ticket can move to `needs_clarification` (with questions posted as GitHub comments), `blocked` (with error details), or `dismissed`. Blocked tickets can be retried — the retry action automatically detects which stage to resume (assess, plan, or implement). Dismissed tickets are cleaned up (worktree and branch removed) and hidden from the active workflow.
 
 ### Dashboard Actions
 
@@ -35,7 +35,8 @@ At any point a ticket can move to `needs_clarification` (with questions posted a
 | **Restart** | Reset a ticket and delete its worktree |
 | **Interrupt** | Kill a running pipeline process |
 | **Sync with GitHub** | Pull latest issue title and description from GitHub |
-| **Archive** | Mark a completed ticket as archived |
+| **Dismiss** | Clean up worktree and mark ticket as dismissed |
+| **Archive** | Clean up worktree and mark a completed ticket as archived |
 
 ## Architecture: Headless Claude Code with Sandbox
 
@@ -176,6 +177,7 @@ Edit `config.yaml`:
 ```yaml
 target:
   repo: "owner/repo-name"
+  project_name: "My Project"      # optional, falls back to repo name
   project_number: 4
   columns:
     ready: "Ready"
@@ -259,6 +261,6 @@ work/                    # Cloned target repo and worktrees (auto-created)
 5. Review the draft PR with OpenSpec artifacts
 6. Click **Implement** to trigger implementation (optionally add instructions)
 7. Once the PR is created, review and merge it on GitHub
-8. Click **Archive** to close out the ticket
+8. Click **Archive** to close out the ticket, or **Dismiss** to discard it
 
-At any stage you can **Sync with GitHub** to pull the latest issue title and description, **Provide Feedback** to add context, or **Retry** if something went wrong.
+At any stage you can **Sync with GitHub** to pull the latest issue title and description, **Provide Feedback** to add context, **Dismiss** to discard a ticket, or **Retry** if something went wrong.
