@@ -12,7 +12,7 @@ echo "Starting automation dashboard..."
 cd "$SCRIPT_DIR/dashboard"
 
 # Use exec in subshell so the PID file tracks the actual next process
-npx next dev >> "$LOG_FILE" 2>&1 &
+npx next dev 2>&1 | grep --line-buffered -v -E '^ *(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) /' >> "$LOG_FILE" &
 echo $! > "$PID_FILE"
 echo "Dashboard running at http://localhost:3000 (PID: $(cat "$PID_FILE"))"
 echo "Logs: $LOG_FILE"

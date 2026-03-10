@@ -11,28 +11,10 @@ unset CLAUDECODE 2>/dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/common.sh"
 
-# Determine repo name
-if [ -n "$REPO" ]; then
-  REPO_NAME="${REPO##*/}"
-else
-  REPO_NAME=$(grep 'repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
-  REPO_NAME="${REPO_NAME##*/}"
-fi
-
-# Derive names (same logic as plan-ticket.sh)
-CHANGE_NAME=$(echo "$TITLE" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9 ]//g' | tr ' ' '-' | sed 's/--*/-/g' | sed 's/^-//;s/-$//')
-CHANGE_NAME="issue-${ISSUE_NUMBER}-${CHANGE_NAME}"
-BRANCH_NAME="automation/${CHANGE_NAME}"
-WORKTREE_DIR="$PROJECT_ROOT/work/worktrees/${CHANGE_NAME}"
-
-# Determine repo work directory
-if [ -n "$REPO" ]; then
-  REPO_NAME="${REPO##*/}"
-else
-  REPO_NAME=$(grep 'repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
-  REPO_NAME="${REPO_NAME##*/}"
-fi
+resolve_repo_name
+derive_names
 WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
 
 # Recreate worktree if missing or invalid

@@ -67,50 +67,48 @@ const STATE_SORT_ORDER: Record<string, number> = {
   archived: 11,
 };
 
-function getTicketStatusLine(ticket: Ticket): { icon: string; text: string; color: string } | null {
-  if (ticket.state === "assessed") {
-    return { icon: "\u2713", text: "Everything is clear, ready to create specs", color: "text-teal-600 dark:text-teal-400" };
-  }
+function getTicketStatusLine(ticket: Ticket): string | null {
+  if (ticket.state === "assessed") return "Assessment complete. Click Plan to generate OpenSpec artifacts.";
   if (ticket.state === "needs_clarification" && ticket.questions) {
     const count = ticket.questions.split("\n").filter((q) => q.trim()).length;
-    return { icon: "?", text: `Please answer ${count === 1 ? "1 question" : `a few questions`}\u2002\u00b7\u2002${count} question${count === 1 ? "" : "s"} pending`, color: "text-yellow-600 dark:text-yellow-400" };
+    return `${count} question${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} answering. Click Provide Feedback to respond.`;
   }
-  if (ticket.state === "assessing") {
-    return { icon: "\u25CB", text: "Analyzing ticket\u2026", color: "text-blue-600 dark:text-blue-400" };
-  }
-  if (ticket.state === "planning") {
-    return { icon: "\u25CB", text: "Creating specs\u2026", color: "text-purple-600 dark:text-purple-400" };
-  }
-  if (ticket.state === "implementing") {
-    return { icon: "\u25CB", text: "Implementing\u2026", color: "text-indigo-600 dark:text-indigo-400" };
-  }
-  if (ticket.state === "plan_ready") {
-    return { icon: "\u2713", text: "Plan ready for review", color: "text-green-600 dark:text-green-400" };
-  }
-  if (ticket.state === "pr_created") {
-    return { icon: "\u2713", text: "Implementation complete, PR ready for review", color: "text-emerald-600 dark:text-emerald-400" };
-  }
-  if (ticket.state === "blocked") {
-    return { icon: "!", text: "Blocked \u2014 needs attention", color: "text-red-600 dark:text-red-400" };
-  }
+  if (ticket.state === "assessing") return "Claude is analyzing the ticket and codebase\u2026";
+  if (ticket.state === "planning") return "Claude is generating OpenSpec plan artifacts\u2026";
+  if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
+  if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
+  if (ticket.state === "pr_created") return "Implementation complete. Review the PR and merge or archive.";
+  if (ticket.state === "blocked") return "Something went wrong. Click Retry to try again or Restart to reset.";
   return null;
 }
 
 interface MenuAction {
   label: string;
+  icon?: React.ReactNode;
   onClick: () => void;
   href?: undefined;
 }
 
 interface MenuLink {
   label: string;
+  icon?: React.ReactNode;
   href: string;
   onClick?: undefined;
 }
 
 type MenuItem = MenuAction | MenuLink;
 
-function TicketMenu({ items, size = "sm" }: { items: MenuItem[]; size?: "sm" | "md" }) {
+const menuIcons = {
+  feedback: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" /></svg>,
+  reassess: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" /></svg>,
+  sync: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>,
+  externalLink: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>,
+  reject: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>,
+  restart: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>,
+  reimplement: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l5.653-4.655m5.083-.577 3.358-3.358A1.83 1.83 0 0 0 14.56 6.3l-3.359 3.359m3.094 3.511c.063.15.098.317.098.49 0 .9-.448 1.334-1.177 1.694" /></svg>,
+};
+
+function TicketMenu({ items, size = "sm", align = "left" }: { items: MenuItem[]; size?: "sm" | "md"; align?: "left" | "right" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -129,12 +127,12 @@ function TicketMenu({ items, size = "sm" }: { items: MenuItem[]; size?: "sm" | "
     <div ref={ref} className="relative">
       <button
         onClick={(e) => { e.stopPropagation(); setOpen(!open); }}
-        className={`bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 font-medium transition-colors text-gray-600 dark:text-gray-300 ${size === "md" ? "px-4 py-2 rounded-lg" : "px-3 py-1 rounded text-sm"}`}
+        className={`bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 font-medium transition-colors text-gray-600 dark:text-gray-300 ${size === "md" ? "px-4 py-2 rounded-lg" : "px-2 py-1 rounded text-xs"}`}
       >
         &#8943;
       </button>
       {open && (
-        <div className="absolute left-0 bottom-full mb-1 w-44 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10 py-1">
+        <div className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1 w-44 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10 py-1`}>
           {items.map((item, i) =>
             item.href ? (
               <a
@@ -143,16 +141,18 @@ function TicketMenu({ items, size = "sm" }: { items: MenuItem[]; size?: "sm" | "
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => { e.stopPropagation(); setOpen(false); }}
-                className="flex items-center px-3 h-9 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors"
+                className="flex items-center gap-2 px-3 h-9 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors"
               >
+                {item.icon}
                 {item.label}
               </a>
             ) : (
               <button
                 key={i}
                 onClick={(e) => { e.stopPropagation(); setOpen(false); item.onClick?.(); }}
-                className="flex items-center w-full text-left px-3 h-9 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors"
+                className="flex items-center gap-2 w-full text-left px-3 h-9 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors"
               >
+                {item.icon}
                 {item.label}
               </button>
             )
@@ -386,15 +386,41 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
   );
 }
 
-function ClarificationSection({ questions, feedback, isBlocker }: { questions: string; feedback: string | null; isBlocker: boolean }) {
-  const label = isBlocker ? "Blocker" : feedback ? "Questions & Feedback" : "Questions";
+function CollapsibleSection({ title, defaultOpen = false, children }: { title: string; defaultOpen?: boolean; children: React.ReactNode }) {
+  const [collapsed, setCollapsed] = useState(!defaultOpen);
 
-  // Build markdown content
-  let content = "";
+  return (
+    <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+      <button
+        onClick={() => setCollapsed(!collapsed)}
+        className="flex items-center w-full px-3 py-2 bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 24 24"
+          strokeWidth={2}
+          stroke="currentColor"
+          className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${collapsed ? "" : "rotate-90"}`}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+        </svg>
+        <span className="ml-2 text-xs font-medium text-gray-500 dark:text-gray-400">{title}</span>
+      </button>
+      {!collapsed && (
+        <div className="border-t border-gray-200 dark:border-gray-700">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ClarificationSection({ questions, feedback }: { questions: string; feedback: string | null; isBlocker: boolean }) {
+  // Parse Q&A pairs from feedback format: "Q: ...\nA: ..."
+  const qaPairs: { q: string; a: string }[] = [];
   if (feedback) {
-    // Parse Q&A pairs from feedback format: "Q: ...\nA: ..."
     const feedbackLines = feedback.split("\n");
-    const qaPairs: { q: string; a: string }[] = [];
     for (let i = 0; i < feedbackLines.length; i++) {
       const line = feedbackLines[i];
       if (line.startsWith("Q: ")) {
@@ -406,23 +432,59 @@ function ClarificationSection({ questions, feedback, isBlocker }: { questions: s
         if (nextLine?.startsWith("A: ")) i++;
       }
     }
-
-    if (qaPairs.length > 0) {
-      content = qaPairs.map((qa) => `**Q:** ${qa.q}\n\n**A:** ${qa.a}`).join("\n\n---\n\n");
-    } else {
-      content = `**Questions:**\n\n${questions}\n\n**Feedback:**\n\n${feedback}`;
-    }
-  } else {
-    const questionList = questions.split("\n").filter((q) => q.trim());
-    content = questionList.map((q, i) => `${i + 1}. ${q}`).join("\n");
   }
 
+  const questionList = questions.split("\n").filter((q) => q.trim());
+  const hasChat = qaPairs.length > 0;
+
   return (
-    <div>
-      <span className="text-sm text-gray-500 dark:text-gray-400">{label}</span>
-      <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
-        <ReactMarkdown>{content}</ReactMarkdown>
-      </div>
+    <div className="bg-gray-50 dark:bg-black/50 px-3 py-2  space-y-3">
+      {hasChat ? (
+        qaPairs.map((qa, i) => (
+          <div key={i} className="space-y-2">
+            <div className="flex justify-start">
+              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-gray-200 dark:bg-gray-700 text-sm text-gray-800 dark:text-gray-200">
+                <span className="block text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">Claudomator</span>
+                {qa.q}
+              </div>
+            </div>
+            {qa.a && (
+              <div className="flex justify-end">
+                <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-sm text-white">
+                  <span className="block text-[10px] font-medium text-blue-200 mb-0.5">You</span>
+                  {qa.a}
+                </div>
+              </div>
+            )}
+          </div>
+        ))
+      ) : feedback ? (
+        <div className="space-y-2">
+          {questionList.map((q, i) => (
+            <div key={i} className="flex justify-start">
+              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-gray-200 dark:bg-gray-700 text-sm text-gray-800 dark:text-gray-200">
+                <span className="block text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">Claudomator</span>
+                {q}
+              </div>
+            </div>
+          ))}
+          <div className="flex justify-end">
+            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-sm text-white">
+              <span className="block text-[10px] font-medium text-blue-200 mb-0.5">You</span>
+              {feedback}
+            </div>
+          </div>
+        </div>
+      ) : (
+        questionList.map((q, i) => (
+          <div key={i} className="flex justify-start">
+            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-gray-200 dark:bg-gray-700 text-sm text-gray-800 dark:text-gray-200">
+              <span className="block text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">Claudomator</span>
+              {q}
+            </div>
+          </div>
+        ))
+      )}
     </div>
   );
 }
@@ -605,6 +667,7 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
 export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [projectName, setProjectName] = useState<string>("Tickets");
+  const [projectRepo, setProjectRepo] = useState<string>("");
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -642,6 +705,7 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/config").then(res => res.ok ? res.json() : null).then(data => {
       if (data?.projectName) setProjectName(data.projectName);
+      if (data?.repo) setProjectRepo(data.repo);
     });
     fetchData();
     const interval = setInterval(fetchData, 5000);
@@ -662,7 +726,6 @@ export default function Home() {
     setScanning(false);
   }
 
-
   const isAction = (id: number, action: string) =>
     actionInProgress?.id === id && actionInProgress.action === action;
   const isAnyAction = (id: number) => actionInProgress?.id === id;
@@ -678,84 +741,114 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  function getTicketMenuItems(ticket: Ticket): MenuItem[] {
+    switch (ticket.state) {
+      case "assessed":
+        return [
+          { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
+          { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
+          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
+        ];
+      case "needs_clarification":
+        return [
+          { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
+          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
+        ];
+      case "plan_ready":
+        return [
+          ...(ticket.pr_url ? [{ label: "Review Plan PR", icon: menuIcons.externalLink, href: ticket.pr_url }] : []),
+          { label: "Reject", icon: menuIcons.reject, onClick: () => handleReject(ticket.id) },
+          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
+          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
+        ];
+      case "blocked":
+        return [
+          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
+          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
+        ];
+      case "pr_created":
+        return [
+          { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
+          { label: "Re-implement", icon: menuIcons.reimplement, onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
+          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
+          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
+        ];
+      default:
+        return [
+          { label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) },
+        ];
+    }
+  }
+
   function renderTicketActions(ticket: Ticket) {
+    const btnClass = "inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm font-medium text-white transition-colors disabled:opacity-50";
+    const icon = "w-3.5 h-3.5 shrink-0";
+
     return (
       <div className="flex items-center gap-2">
         {ticket.state === "assessed" && (
-          <>
-            <button
-              onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
-              disabled={isAnyAction(ticket.id)}
-              className="px-3 py-1 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-            >
-              {isAction(ticket.id, "start") ? "Planning..." : "Start"}
-            </button>
-            <TicketMenu items={[
-              { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
-              { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
-              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
-            ]} />
-          </>
+          <button
+            onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
+            disabled={isAnyAction(ticket.id)}
+            className={`${btnClass} bg-purple-600 hover:bg-purple-700`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
+            </svg>
+            {isAction(ticket.id, "start") ? "Planning..." : "Plan"}
+          </button>
         )}
         {ticket.state === "needs_clarification" && (
-          <>
-            <button
-              onClick={(e) => { e.stopPropagation(); setFeedbackDialogTicket(ticket); }}
-              disabled={isAnyAction(ticket.id)}
-              className="px-3 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-            >
-              {isAction(ticket.id, "reassess") ? "Re-assessing..." : "Provide Feedback"}
-            </button>
-            <TicketMenu items={[
-              { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
-              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
-            ]} />
-          </>
+          <button
+            onClick={(e) => { e.stopPropagation(); setFeedbackDialogTicket(ticket); }}
+            disabled={isAnyAction(ticket.id)}
+            className={`${btnClass} bg-blue-600 hover:bg-blue-700`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
+            </svg>
+            {isAction(ticket.id, "reassess") ? "Re-assessing..." : "Provide Feedback"}
+          </button>
         )}
         {ticket.state === "plan_ready" && (
-          <>
-            <button
-              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
-              disabled={isAnyAction(ticket.id)}
-              className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-            >
-              Implement
-            </button>
-            <TicketMenu items={[
-              ...(ticket.pr_url ? [{ label: "Review Plan PR", href: ticket.pr_url }] : []),
-              { label: "Reject", onClick: () => handleReject(ticket.id) },
-              { label: "Restart", onClick: () => handleRestart(ticket.id) },
-              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
-            ]} />
-          </>
+          <button
+            onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
+            disabled={isAnyAction(ticket.id)}
+            className={`${btnClass} bg-green-600 hover:bg-green-700`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+            </svg>
+            Implement
+          </button>
         )}
         {ticket.state === "blocked" && (
-          <>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                const retryTitle = (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess";
-                setImplementDialogTicket({ id: ticket.id, title: retryTitle, action: "retry" });
-              }}
-              disabled={isAnyAction(ticket.id)}
-              className="px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
-            >
-              {isAction(ticket.id, "retry")
-                ? "Retrying..."
-                : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
-            </button>
-            <TicketMenu items={[
-              { label: "Restart", onClick: () => handleRestart(ticket.id) },
-              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
-            ]} />
-          </>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const retryTitle = (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess";
+              setImplementDialogTicket({ id: ticket.id, title: retryTitle, action: "retry" });
+            }}
+            disabled={isAnyAction(ticket.id)}
+            className={`${btnClass} bg-red-600 hover:bg-red-700`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
+            </svg>
+            {isAction(ticket.id, "retry")
+              ? "Retrying..."
+              : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
+          </button>
         )}
         {isActiveState(ticket.state) && (
           <button
             onClick={(e) => { e.stopPropagation(); handleInterrupt(ticket.id); }}
             disabled={isAction(ticket.id, "interrupt")}
-            className="px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+            className={`${btnClass} bg-orange-600 hover:bg-orange-700`}
           >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 7.5A2.25 2.25 0 0 1 7.5 5.25h9a2.25 2.25 0 0 1 2.25 2.25v9a2.25 2.25 0 0 1-2.25 2.25h-9a2.25 2.25 0 0 1-2.25-2.25v-9Z" />
+            </svg>
             {isAction(ticket.id, "interrupt") ? "Interrupting..." : "Interrupt"}
           </button>
         )}
@@ -767,30 +860,25 @@ export default function Home() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => e.stopPropagation()}
-                className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 rounded text-sm font-medium text-white transition-colors"
+                className={`${btnClass} bg-emerald-600 hover:bg-emerald-700`}
               >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                </svg>
                 Review PR
               </a>
             )}
             <button
               onClick={(e) => { e.stopPropagation(); handleArchive(ticket.id); }}
               disabled={isAnyAction(ticket.id)}
-              className="px-3 py-1 bg-gray-500 hover:bg-gray-600 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
+              className={`${btnClass} bg-gray-500 hover:bg-gray-600`}
             >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0-3-3m3 3 3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+              </svg>
               {isAction(ticket.id, "archive") ? "Archiving..." : "Archive"}
             </button>
-            <TicketMenu items={[
-              { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
-              { label: "Re-implement", onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
-              { label: "Restart", onClick: () => handleRestart(ticket.id) },
-              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
-            ]} />
           </>
-        )}
-        {["queued", "rejected", "archived"].includes(ticket.state) && (
-          <TicketMenu items={[
-            { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
-          ]} />
         )}
       </div>
     );
@@ -917,8 +1005,11 @@ export default function Home() {
           <button
             onClick={handleScan}
             disabled={scanning}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg font-medium text-white transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg font-medium text-white transition-colors"
           >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
+            </svg>
             {scanning ? "Refreshing..." : "Refresh"}
           </button>
           <NotificationBell notifications={notifications} onClear={handleClearNotifications} />
@@ -937,8 +1028,8 @@ export default function Home() {
               </svg>
             )}
           </button>
-          <TicketMenu size="md" items={[
-            { label: "Reset All", onClick: handleReset },
+          <TicketMenu size="md" align="right" items={[
+            { label: "Reset All", icon: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0 text-red-500"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" /></svg>, onClick: handleReset },
           ]} />
         </div>
       </div>
@@ -946,7 +1037,14 @@ export default function Home() {
       <div className={`grid gap-8 ${selectedTicket ? "grid-cols-3" : "grid-cols-1"}`}>
         {/* Ticket List */}
         <div className={selectedTicket ? "col-span-2" : ""}>
-          <h2 className="text-lg font-semibold mb-4">{projectName}</h2>
+          <h2 className="text-lg font-semibold mb-4">
+            Project:{" "}
+            {projectRepo ? (
+              <a href={`https://github.com/${projectRepo}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
+                {projectName}
+              </a>
+            ) : projectName}
+          </h2>
           {tickets.length === 0 ? (
             <p className="text-gray-400 dark:text-gray-500">No tickets yet. Click &quot;Refresh&quot; to start.</p>
           ) : (
@@ -986,6 +1084,7 @@ export default function Home() {
                       >
                         {STATE_BADGES[ticket.state]?.label ?? ticket.state}
                       </span>
+                      <TicketMenu items={getTicketMenuItems(ticket)} />
                     </div>
                   </div>
 
@@ -993,20 +1092,23 @@ export default function Home() {
                   {(() => {
                     const status = getTicketStatusLine(ticket);
                     return status ? (
-                      <p className={`mt-2 text-xs ${status.color}`}>
-                        <span className="inline-block w-4 text-center mr-1">{status.icon}</span>
-                        {status.text}
+                      <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                        {status}
                       </p>
                     ) : null;
                   })()}
 
                   {/* Inline actions */}
-                  <div className="mt-3">
-                    {renderTicketActions(ticket)}
-                  </div>
+                  {ticket.state !== "archived" && (
+                    <div className="mt-3">
+                      {renderTicketActions(ticket)}
+                    </div>
+                  )}
 
                   {/* Inline log panel */}
-                  <TicketLogPanel ticketId={ticket.id} state={ticket.state} />
+                  {ticket.state !== "archived" && (
+                    <TicketLogPanel ticketId={ticket.id} state={ticket.state} />
+                  )}
                 </div>
               ))}
             </div>
@@ -1017,57 +1119,53 @@ export default function Home() {
         {selectedTicket && (
         <div className="space-y-8">
           {/* Detail Panel */}
-          {selectedTicket && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <h2 className="text-lg font-semibold shrink-0">
-                    <a
-                      href={`https://github.com/${selectedTicket.repo}/issues/${selectedTicket.issue_number}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-blue-600 dark:text-blue-400 hover:underline"
-                    >
-                      #{selectedTicket.issue_number} {selectedTicket.title}
-                    </a>
-                  </h2>
+                <h2 className="text-lg font-semibold">
+                  Issue:{" "}
+                  <a
+                    href={`https://github.com/${selectedTicket.repo}/issues/${selectedTicket.issue_number}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-gray-500 dark:text-gray-400 hover:underline"
+                  >
+                    #{selectedTicket.issue_number}
+                  </a>
+                </h2>
+                <div className="flex items-center gap-2">
+                  {selectedTicket.state === "blocked" && selectedTicket.questions && (
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
+                      <title>{selectedTicket.questions}</title>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                    </svg>
+                  )}
+                  <span
+                    className={`px-2 py-1 rounded text-xs font-medium text-white ${
+                      STATE_BADGES[selectedTicket.state]?.color ?? "bg-gray-600"
+                    }`}
+                  >
+                    {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
+                  </span>
+                  <TicketMenu items={getTicketMenuItems(selectedTicket)} align="right" />
+                  <button
+                    onClick={() => setSelectedTicket(null)}
+                    className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none transition-colors"
+                  >
+                    &times;
+                  </button>
                 </div>
-                <button
-                  onClick={() => setSelectedTicket(null)}
-                  className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none transition-colors shrink-0"
-                >
-                  &times;
-                </button>
               </div>
               <div className="p-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
-                <div className="flex items-center gap-2 flex-wrap">
-                  {renderTicketActions(selectedTicket)}
-                  <span className="ml-auto flex items-center gap-2">
-                    {selectedTicket.state === "blocked" && selectedTicket.questions && (
-                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
-                        <title>{selectedTicket.questions}</title>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                      </svg>
-                    )}
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium text-white ${
-                        STATE_BADGES[selectedTicket.state]?.color ?? "bg-gray-600"
-                      }`}
-                    >
-                      {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
-                    </span>
-                  </span>
-                </div>
 
                 {selectedTicket.pr_url && (
                   <div>
                     <span className="text-sm text-gray-500 dark:text-gray-400">Pull Request</span>
-                    <p>
+                    <p className="mt-1 text-sm bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
                       <a
                         href={selectedTicket.pr_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-600 dark:text-blue-400 hover:underline text-sm"
+                        className="text-blue-600 dark:text-blue-400 hover:underline"
                       >
                         {selectedTicket.pr_url.replace(/^https?:\/\/github\.com\//, "")}
                       </a>
@@ -1075,49 +1173,58 @@ export default function Home() {
                   </div>
                 )}
 
+                <div>
+                  <span className="text-sm text-gray-500 dark:text-gray-400">Title</span>
+                  <p className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
+                    {selectedTicket.title}
+                  </p>
+                </div>
+
                 {selectedTicket.description && (
                   <div>
                     <span className="text-sm text-gray-500 dark:text-gray-400">Description</span>
-                    <p className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded max-h-64 overflow-y-auto">
+                    <p className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
                       {selectedTicket.description}
                     </p>
                   </div>
                 )}
 
-
                 {selectedTicket.assessment_summary?.trim() && (
-                  <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Assessment Summary</span>
-                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
+                  <CollapsibleSection title="Assessment Summary">
+                    <div className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 prose prose-sm dark:prose-invert max-w-none ">
                       <ReactMarkdown>{selectedTicket.assessment_summary}</ReactMarkdown>
                     </div>
-                  </div>
+                  </CollapsibleSection>
                 )}
 
                 {selectedTicket.plan_summary?.trim() && (
-                  <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Plan Summary</span>
-                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
+                  <CollapsibleSection title="Plan Summary">
+                    <div className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 prose prose-sm dark:prose-invert max-w-none ">
                       <ReactMarkdown>{selectedTicket.plan_summary}</ReactMarkdown>
                     </div>
-                  </div>
+                  </CollapsibleSection>
                 )}
 
                 {selectedTicket.implementation_summary?.trim() && (
-                  <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Implementation Summary</span>
-                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
+                  <CollapsibleSection title="Implementation Summary">
+                    <div className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 prose prose-sm dark:prose-invert max-w-none ">
                       <ReactMarkdown>{selectedTicket.implementation_summary}</ReactMarkdown>
                     </div>
-                  </div>
+                  </CollapsibleSection>
                 )}
 
                 {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "pr_created" || selectedTicket.state === "archived") && (
-                  <ClarificationSection
-                    questions={selectedTicket.questions}
-                    feedback={selectedTicket.feedback}
-                    isBlocker={selectedTicket.state === "blocked"}
-                  />
+                  <CollapsibleSection title={selectedTicket.state === "blocked" ? "Blocker" : selectedTicket.feedback ? "Questions & Feedback" : "Questions"}>
+                    <ClarificationSection
+                      questions={selectedTicket.questions}
+                      feedback={selectedTicket.feedback}
+                      isBlocker={selectedTicket.state === "blocked"}
+                    />
+                  </CollapsibleSection>
+                )}
+
+                {selectedTicket.state !== "archived" && (
+                  <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} />
                 )}
 
                 <div className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-3">
@@ -1126,11 +1233,8 @@ export default function Home() {
                   <span>Updated: {new Date(selectedTicket.updated_at).toLocaleString()}</span>
                 </div>
 
-                <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} />
-
               </div>
             </div>
-          )}
 
         </div>
         )}

@@ -12,14 +12,10 @@ unset CLAUDECODE 2>/dev/null || true
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/common.sh"
 
 # Determine repo name and cd into the cloned repo so Claude has codebase context
-if [ -n "$REPO" ]; then
-  REPO_NAME="${REPO##*/}"
-else
-  REPO_NAME=$(grep 'repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
-  REPO_NAME="${REPO_NAME##*/}"
-fi
+resolve_repo_name
 
 WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
 if [ ! -d "$WORK_DIR" ]; then

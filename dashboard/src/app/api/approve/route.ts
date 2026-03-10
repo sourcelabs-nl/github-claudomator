@@ -3,6 +3,7 @@ import { getTicketById, updateTicketState, addNotification, appendStageDivider }
 import { getConfig } from "@/lib/config";
 import { postIssueComment, findProjectItemId, moveProjectItem } from "@/lib/github";
 import { runScript } from "@/lib/runner";
+import { parseLastJson } from "@/lib/parse-json";
 
 export async function POST(req: NextRequest) {
   const { id, instructions } = await req.json();
@@ -46,11 +47,7 @@ export async function POST(req: NextRequest) {
   ], { REPO: config.target.repo }, ticket.id).then((result) => {
     let impl;
     try {
-      const lastJsonStart = result.stdout.lastIndexOf("\n{");
-      const jsonStr = lastJsonStart >= 0
-        ? result.stdout.slice(lastJsonStart)
-        : result.stdout;
-      impl = JSON.parse(jsonStr.trim());
+      impl = parseLastJson(result.stdout);
     } catch {
       updateTicketState(ticket.id, "blocked", { questions: `Implementation failed: ${result.stderr || result.stdout.slice(0, 2000)}` });
       addNotification(ticket.id, "blocked", `Implementation failed for #${ticket.issue_number}`);
