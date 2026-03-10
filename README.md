@@ -101,6 +101,27 @@ Each ticket being planned/implemented gets its own **git worktree** branched fro
 - Each ticket's changes are isolated until merged
 - Restarting a ticket cleans up its worktree and branch
 
+### Prompt engineering and quality controls
+
+Each pipeline stage constructs a detailed prompt that drives Claude Code's behavior. The prompts are built dynamically in the shell scripts, combining issue data, codebase context, and strict instructions.
+
+**Assessment prompt** (`assess-ticket.sh`): Claude runs *inside the cloned target repo* so it has full codebase access. The prompt instructs it to search the codebase to answer its own questions before flagging anything as unclear — e.g., if the issue mentions a database table, Claude should find and read the schema rather than asking about it. It evaluates against three criteria: clear acceptance criteria, bounded scope (single PR), and sufficient technical context. The output is structured JSON with a detailed summary referencing specific files and patterns found, concrete implementation steps, and explicit assumptions. If the issue references screenshots, they are downloaded and passed to Claude as image files for multimodal analysis.
+
+**Planning prompt** (`plan-ticket.sh`): Includes a hard stop rule — if *anything* is unclear, Claude must stop immediately and return a `needs_clarification` JSON instead of guessing. The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis. If the ticket is clear, Claude runs the `/opsx:ff` skill which generates structured OpenSpec artifacts (proposal, design, specs, task breakdown) in the worktree.
+
+**Implementation prompt** (`implement-ticket.sh`): Instructs Claude to discover and respect project-specific code quality rules *before* writing any code — it must find lint configs (ESLint, ktlint, checkstyle, etc.), run existing checks, and note which tools are enforced. It runs all tests before and after implementation. The prompt explicitly forbids disabling or bypassing the sandbox. User-provided instructions (optional, from the dashboard dialog) are prepended to the prompt.
+
+**Verification loop**: After implementation, Claude runs `/opsx:verify` to review its own work. If it finds issues (detected by checking `git diff`), fixes are committed and verification runs again — up to 2 attempts. The prompt instructs it to fix *all* issues including minor and cosmetic ones, not leave them as suggestions.
+
+**What drives output quality**:
+
+- **Codebase context** — Claude runs inside the actual repo, not in isolation. It can read files, search patterns, and understand conventions before making decisions
+- **Assessment as input to planning** — the assessment summary (with file references, steps, and assumptions) is passed forward, so planning builds on verified understanding rather than re-reading the issue from scratch
+- **Structured JSON contracts** — each stage outputs well-defined JSON, making it parseable and recoverable. If output is malformed, `parseLastJson` extracts the last valid JSON block
+- **Target repo CLAUDE.md** — the target repository's own `CLAUDE.md` (project instructions) is automatically picked up by Claude Code, providing project-specific conventions, architecture rules, and coding standards that guide all stages
+- **OpenSpec skills** — `/opsx:ff`, `/opsx:apply`, `/opsx:verify`, and `/opsx:archive` are Claude Code skills that enforce a structured artifact workflow (proposal → design → specs → tasks → implementation → verification → archive)
+- **GitHub issue feedback loop** — the pipeline posts its findings back to GitHub issues as comments at every stage: clarification questions (as checklists), assessment summaries, plan-ready notifications with PR links, and implementation completion notices. This keeps the issue as the single source of truth and allows team members to follow progress without accessing the dashboard
+
 ## Prerequisites
 
 - [Node.js](https://nodejs.org/) (v18+)
@@ -191,38 +212,10 @@ Stop with:
 config.yaml              # Target repo, pipeline, and dashboard config
 start.sh / stop.sh       # Dashboard lifecycle scripts
 automation.db            # SQLite database (auto-created)
-dashboard/               # Next.js dashboard (control plane)
-  src/app/page.tsx       # Main UI — ticket list, detail panel, dialogs
-  src/app/api/           # API routes:
-    scan/                #   Scan project board for new tickets
-    start/               #   Begin planning an assessed ticket
-    approve/             #   Approve plan and trigger implementation
-    reassess/            #   Re-assess with optional feedback
-    retry/               #   Retry failed stage (assess/plan/implement)
-    sync/                #   Sync ticket title/description from GitHub
-    config/              #   Expose project name to frontend
-    restart/             #   Reset ticket and clean up worktree
-    interrupt/           #   Kill running pipeline process
-    reject/archive/      #   State transitions
-    tickets/logs/        #   Data endpoints
-    notifications/       #   Notification management
-  src/lib/
-    db.ts                # SQLite state management
-    github.ts            # GitHub API (GraphQL + REST via gh CLI)
-    runner.ts            # Script execution with log streaming
-    config.ts            # YAML config loader
-    recovery.ts          # Stuck ticket recovery on startup
-    assessment.ts        # Assessment formatting helpers
-    parse-json.ts        # Robust JSON extraction from mixed output
-scripts/                 # Pipeline scripts (invoked by runner.ts)
-  assess-ticket.sh       # Ticket clarity assessment via Claude Code
-  plan-ticket.sh         # OpenSpec planning via /opsx:ff
-  implement-ticket.sh    # Implementation via /opsx:apply + verify + archive
-  claude-stream.sh       # Central Claude CLI wrapper (streaming + sandbox)
-  download-images.sh     # Extract and download images from issue markdown
-  restart-ticket.sh      # Worktree cleanup for ticket restart
+dashboard/               # Next.js dashboard — UI, API routes, and lib modules
+scripts/                 # Pipeline shell scripts (assess, plan, implement, etc.)
 openspec/                # OpenSpec artifacts and specs
-work/                    # Cloned target repo (auto-created)
+work/                    # Cloned target repo and worktrees (auto-created)
 ```
 
 ## Usage
