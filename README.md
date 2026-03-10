@@ -101,6 +101,17 @@ Each ticket being planned/implemented gets its own **git worktree** branched fro
 - Each ticket's changes are isolated until merged
 - Restarting a ticket cleans up its worktree and branch
 
+### SQLite state management (`automation.db`)
+
+The pipeline uses a local SQLite database as its single source of state. It is auto-created on first dashboard start and requires no external database setup. It stores:
+
+- **Ticket state** — current state (`queued`, `assessing`, `assessed`, `planning`, etc.), plus the assessment summary, plan summary, implementation summary, PR URL, questions, and user feedback for each ticket
+- **Process tracking** — the PID of running Claude processes, so the dashboard can interrupt them and recover from crashes. On startup, `recovery.ts` checks for orphaned PIDs (process dead but state still "assessing"/"implementing") and recovers tickets by parsing their last output
+- **Streaming logs** — every line of stdout/stderr from pipeline scripts is stored per ticket, enabling the dashboard to show real-time logs and historical logs for archived tickets
+- **Notifications** — a feed of pipeline events (assessment complete, PR created, errors) shown in the dashboard notification bell
+
+The database uses WAL mode for concurrent read/write access (the dashboard reads while scripts write logs). Migrations are handled inline — new columns are added on startup if they don't exist, so the schema evolves without manual migration steps.
+
 ### Prompt engineering and quality controls
 
 Each pipeline stage constructs a detailed prompt that drives Claude Code's behavior. The prompts are built dynamically in the shell scripts, combining issue data, codebase context, and strict instructions.
