@@ -92,6 +92,7 @@ SANDBOX_HINT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disa
 PROMPT="${SANDBOX_HINT}${ENV_HINT}${PROMPT}"
 
 FINAL_RESULT=""
+STREAMED_TEXT=""
 STREAMED=false
 
 # Use a FIFO so we can track the claude PID and kill it on interrupt
@@ -118,6 +119,8 @@ while IFS= read -r line; do
       TEXT=$(echo "$line" | jq -r '.message.content[]? | select(.type == "text") | .text // empty' 2>/dev/null) || true
       if [ -n "$TEXT" ]; then
         printf "%s\n" "$TEXT" >&2
+        STREAMED_TEXT="${STREAMED_TEXT:+${STREAMED_TEXT}
+}${TEXT}"
         STREAMED=true
       fi
       ;;
@@ -140,5 +143,10 @@ if [ "$STREAMED" = true ]; then
   echo "" >&2
 fi
 
-# Output the final result to stdout
-echo "$FINAL_RESULT"
+# Output the final result to stdout — fall back to streamed assistant text
+# when the result field is empty (e.g. when Claude ends on a tool call)
+if [ -n "$FINAL_RESULT" ]; then
+  echo "$FINAL_RESULT"
+else
+  echo "$STREAMED_TEXT"
+fi

@@ -50,7 +50,7 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
   plan_ready: { label: "Plan Ready", color: "bg-green-600" },
   approved: { label: "Approved", color: "bg-green-700" },
   implementing: { label: "Implementing", color: "bg-indigo-600" },
-  pr_created: { label: "PR Created", color: "bg-emerald-600" },
+  pr_created: { label: "Implemented", color: "bg-emerald-600" },
   blocked: { label: "Blocked", color: "bg-red-600" },
   rejected: { label: "Rejected", color: "bg-gray-600" },
   archived: { label: "Archived", color: "bg-gray-500" },
