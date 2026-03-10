@@ -14,6 +14,8 @@ interface Ticket {
   pr_url: string | null;
   feedback: string | null;
   description: string | null;
+  assessment_summary: string | null;
+  implementation_summary: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -132,7 +134,7 @@ function TicketMenu({ items, size = "sm" }: { items: MenuItem[]; size?: "sm" | "
         &#8943;
       </button>
       {open && (
-        <div className="absolute right-0 mt-1 w-44 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10 py-1">
+        <div className="absolute left-0 bottom-full mb-1 w-44 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10 py-1">
           {items.map((item, i) =>
             item.href ? (
               <a
@@ -385,91 +387,52 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
 }
 
 function ClarificationSection({ questions, feedback, isBlocker }: { questions: string; feedback: string | null; isBlocker: boolean }) {
-  const [expanded, setExpanded] = useState(!feedback);
+  const label = isBlocker ? "Blocker" : feedback ? "Questions & Feedback" : "Questions";
 
-  if (isBlocker) {
-    return (
-      <div>
-        <span className="text-sm text-gray-500 dark:text-gray-400">Blocker</span>
-        <pre className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded">
-          {questions}
-        </pre>
-      </div>
-    );
-  }
-
-  if (!feedback) {
-    const questionList = questions.split("\n").filter((q) => q.trim());
-    return (
-      <div>
-        <span className="text-sm text-gray-500 dark:text-gray-400">Questions</span>
-        <ul className="mt-2 space-y-2">
-          {questionList.map((q, i) => (
-            <li key={i} className="flex gap-2 text-sm text-gray-700 dark:text-gray-300">
-              <span className="text-yellow-500 shrink-0">{i + 1}.</span>
-              <span>{q}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-
-  // Parse Q&A pairs from feedback format: "Q: ...\nA: ..."
-  const feedbackLines = feedback.split("\n");
-  const qaPairs: { q: string; a: string }[] = [];
-  for (let i = 0; i < feedbackLines.length; i++) {
-    const line = feedbackLines[i];
-    if (line.startsWith("Q: ")) {
-      const nextLine = feedbackLines[i + 1];
-      qaPairs.push({
-        q: line.slice(3),
-        a: nextLine?.startsWith("A: ") ? nextLine.slice(3) : "",
-      });
-      if (nextLine?.startsWith("A: ")) i++;
+  // Build markdown content
+  let content = "";
+  if (feedback) {
+    // Parse Q&A pairs from feedback format: "Q: ...\nA: ..."
+    const feedbackLines = feedback.split("\n");
+    const qaPairs: { q: string; a: string }[] = [];
+    for (let i = 0; i < feedbackLines.length; i++) {
+      const line = feedbackLines[i];
+      if (line.startsWith("Q: ")) {
+        const nextLine = feedbackLines[i + 1];
+        qaPairs.push({
+          q: line.slice(3),
+          a: nextLine?.startsWith("A: ") ? nextLine.slice(3) : "",
+        });
+        if (nextLine?.startsWith("A: ")) i++;
+      }
     }
+
+    if (qaPairs.length > 0) {
+      content = qaPairs.map((qa) => `**Q:** ${qa.q}\n\n**A:** ${qa.a}`).join("\n\n---\n\n");
+    } else {
+      content = `**Questions:**\n\n${questions}\n\n**Feedback:**\n\n${feedback}`;
+    }
+  } else {
+    const questionList = questions.split("\n").filter((q) => q.trim());
+    content = questionList.map((q, i) => `${i + 1}. ${q}`).join("\n");
   }
 
   return (
     <div>
-      <button
-        onClick={() => setExpanded(!expanded)}
-        className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
-      >
-        <span className={`transition-transform ${expanded ? "rotate-90" : ""}`}>&#9654;</span>
-        <span>Questions &amp; Feedback</span>
-        <span className="text-xs text-green-400">answered</span>
-      </button>
-      {expanded && (
-        <div className="mt-2 space-y-3">
-          {qaPairs.length > 0 ? qaPairs.map((qa, i) => (
-            <div key={i} className="space-y-1">
-              <p className="text-sm text-gray-700 dark:text-gray-300">{qa.q}</p>
-              <p className="text-sm text-blue-600 dark:text-blue-400 pl-3 border-l-2 border-blue-500">{qa.a}</p>
-            </div>
-          )) : (
-            <>
-              <pre className="text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded">
-                {questions}
-              </pre>
-              <pre className="text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded border-l-2 border-blue-500">
-                {feedback}
-              </pre>
-            </>
-          )}
-        </div>
-      )}
+      <span className="text-sm text-gray-500 dark:text-gray-400">{label}</span>
+      <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
+        <ReactMarkdown>{content}</ReactMarkdown>
+      </div>
     </div>
   );
 }
 
-function ImplementDialog({ mode, onSubmit, onClose }: {
-  mode: "approve" | "retry";
+function ImplementDialog({ title, onSubmit, onClose }: {
+  title: string;
   onSubmit: (instructions?: string) => void;
   onClose: () => void;
 }) {
   const [instructions, setInstructions] = useState("");
-  const title = mode === "approve" ? "Implement" : "Re-implement";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
@@ -641,6 +604,7 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
 
 export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [projectName, setProjectName] = useState<string>("Tickets");
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -648,7 +612,7 @@ export default function Home() {
 
   const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
-  const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; mode: "approve" | "retry" } | null>(null);
+  const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
   const ticketOrderRef = useRef<number[]>([]);
 
   // Initialize dark mode from localStorage and sync to <html>
@@ -676,6 +640,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    fetch("/api/config").then(res => res.ok ? res.json() : null).then(data => {
+      if (data?.projectName) setProjectName(data.projectName);
+    });
     fetchData();
     const interval = setInterval(fetchData, 5000);
     return () => clearInterval(interval);
@@ -726,6 +693,7 @@ export default function Home() {
             <TicketMenu items={[
               { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
               { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
+              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
             ]} />
           </>
         )}
@@ -740,13 +708,14 @@ export default function Home() {
             </button>
             <TicketMenu items={[
               { label: "Re-assess", onClick: () => handleReassess(ticket.id) },
+              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
             ]} />
           </>
         )}
         {ticket.state === "plan_ready" && (
           <>
             <button
-              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, mode: "approve" }); }}
+              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
               disabled={isAnyAction(ticket.id)}
               className="px-3 py-1 bg-green-600 hover:bg-green-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
             >
@@ -756,20 +725,28 @@ export default function Home() {
               ...(ticket.pr_url ? [{ label: "Review Plan PR", href: ticket.pr_url }] : []),
               { label: "Reject", onClick: () => handleReject(ticket.id) },
               { label: "Restart", onClick: () => handleRestart(ticket.id) },
+              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
             ]} />
           </>
         )}
         {ticket.state === "blocked" && (
           <>
             <button
-              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, mode: "retry" }); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                const retryTitle = (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess";
+                setImplementDialogTicket({ id: ticket.id, title: retryTitle, action: "retry" });
+              }}
               disabled={isAnyAction(ticket.id)}
               className="px-3 py-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded text-sm font-medium text-white transition-colors"
             >
-              {isAction(ticket.id, "retry") ? "Retrying..." : "Retry"}
+              {isAction(ticket.id, "retry")
+                ? "Retrying..."
+                : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
             </button>
             <TicketMenu items={[
               { label: "Restart", onClick: () => handleRestart(ticket.id) },
+              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
             ]} />
           </>
         )}
@@ -804,10 +781,16 @@ export default function Home() {
             </button>
             <TicketMenu items={[
               { label: "Provide Feedback", onClick: () => setFeedbackDialogTicket(ticket) },
-              { label: "Re-implement", onClick: () => setImplementDialogTicket({ id: ticket.id, mode: "retry" }) },
+              { label: "Re-implement", onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
               { label: "Restart", onClick: () => handleRestart(ticket.id) },
+              { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
             ]} />
           </>
+        )}
+        {["queued", "rejected", "archived"].includes(ticket.state) && (
+          <TicketMenu items={[
+            { label: "Sync with GitHub", onClick: () => handleSync(ticket.id) },
+          ]} />
         )}
       </div>
     );
@@ -912,10 +895,24 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  async function handleSync(id: number) {
+    setActionInProgress({ id, action: "sync" });
+    await fetch("/api/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    await fetchData();
+    setActionInProgress(null);
+  }
+
   return (
     <main className="p-8 max-w-[1920px] mx-auto">
       <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-bold">Automation Dashboard</h1>
+        <div>
+          <h1 className="text-2xl font-bold">GitHub Claudomator</h1>
+          <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
+        </div>
         <div className="flex items-center gap-3">
           <button
             onClick={handleScan}
@@ -949,7 +946,7 @@ export default function Home() {
       <div className={`grid gap-8 ${selectedTicket ? "grid-cols-3" : "grid-cols-1"}`}>
         {/* Ticket List */}
         <div className={selectedTicket ? "col-span-2" : ""}>
-          <h2 className="text-lg font-semibold mb-4">Tickets</h2>
+          <h2 className="text-lg font-semibold mb-4">{projectName}</h2>
           {tickets.length === 0 ? (
             <p className="text-gray-400 dark:text-gray-500">No tickets yet. Click &quot;Refresh&quot; to start.</p>
           ) : (
@@ -1023,47 +1020,43 @@ export default function Home() {
           {selectedTicket && (
             <div>
               <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-lg font-semibold">
-                    #{selectedTicket.issue_number} Details
-                  </h2>
-                  <span
-                    className={`px-2 py-1 rounded text-xs font-medium text-white ${
-                      STATE_BADGES[selectedTicket.state]?.color ?? "bg-gray-600"
-                    }`}
-                  >
-                    {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
-                  </span>
-                  {selectedTicket.state === "blocked" && selectedTicket.questions && (
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
-                      <title>{selectedTicket.questions}</title>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
-                    </svg>
-                  )}
-                </div>
-                <button
-                  onClick={() => setSelectedTicket(null)}
-                  className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none transition-colors"
-                >
-                  &times;
-                </button>
-              </div>
-              <div className="mb-4">
-                {renderTicketActions(selectedTicket)}
-              </div>
-              <div className="p-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Title</span>
-                  <p className="text-sm">
+                <div className="flex items-center gap-3 min-w-0">
+                  <h2 className="text-lg font-semibold shrink-0">
                     <a
                       href={`https://github.com/${selectedTicket.repo}/issues/${selectedTicket.issue_number}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-blue-600 dark:text-blue-400 hover:underline"
                     >
-                      {selectedTicket.title}
+                      #{selectedTicket.issue_number} {selectedTicket.title}
                     </a>
-                  </p>
+                  </h2>
+                </div>
+                <button
+                  onClick={() => setSelectedTicket(null)}
+                  className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none transition-colors shrink-0"
+                >
+                  &times;
+                </button>
+              </div>
+              <div className="p-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {renderTicketActions(selectedTicket)}
+                  <span className="ml-auto flex items-center gap-2">
+                    {selectedTicket.state === "blocked" && selectedTicket.questions && (
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 text-amber-500 cursor-help">
+                        <title>{selectedTicket.questions}</title>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                      </svg>
+                    )}
+                    <span
+                      className={`px-2 py-1 rounded text-xs font-medium text-white ${
+                        STATE_BADGES[selectedTicket.state]?.color ?? "bg-gray-600"
+                      }`}
+                    >
+                      {STATE_BADGES[selectedTicket.state]?.label ?? selectedTicket.state}
+                    </span>
+                  </span>
                 </div>
 
                 {selectedTicket.pr_url && (
@@ -1092,18 +1085,34 @@ export default function Home() {
                 )}
 
 
-                {selectedTicket.plan_summary && (
+                {selectedTicket.assessment_summary?.trim() && (
                   <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">
-                      {selectedTicket.state === "assessed" ? "Assessment Summary" : selectedTicket.state === "pr_created" ? "Implementation Summary" : "Plan Summary"}
-                    </span>
-                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none">
+                    <span className="text-sm text-gray-500 dark:text-gray-400">Assessment Summary</span>
+                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
+                      <ReactMarkdown>{selectedTicket.assessment_summary}</ReactMarkdown>
+                    </div>
+                  </div>
+                )}
+
+                {selectedTicket.plan_summary?.trim() && (
+                  <div>
+                    <span className="text-sm text-gray-500 dark:text-gray-400">Plan Summary</span>
+                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
                       <ReactMarkdown>{selectedTicket.plan_summary}</ReactMarkdown>
                     </div>
                   </div>
                 )}
 
-                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "pr_created") && (
+                {selectedTicket.implementation_summary?.trim() && (
+                  <div>
+                    <span className="text-sm text-gray-500 dark:text-gray-400">Implementation Summary</span>
+                    <div className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded prose prose-sm dark:prose-invert max-w-none max-h-64 overflow-y-auto">
+                      <ReactMarkdown>{selectedTicket.implementation_summary}</ReactMarkdown>
+                    </div>
+                  </div>
+                )}
+
+                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "pr_created" || selectedTicket.state === "archived") && (
                   <ClarificationSection
                     questions={selectedTicket.questions}
                     feedback={selectedTicket.feedback}
@@ -1116,6 +1125,9 @@ export default function Home() {
                   <span>&middot;</span>
                   <span>Updated: {new Date(selectedTicket.updated_at).toLocaleString()}</span>
                 </div>
+
+                <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} />
+
               </div>
             </div>
           )}
@@ -1135,9 +1147,9 @@ export default function Home() {
       {/* Implement instructions dialog */}
       {implementDialogTicket && (
         <ImplementDialog
-          mode={implementDialogTicket.mode}
+          title={implementDialogTicket.title}
           onSubmit={(instructions) => {
-            if (implementDialogTicket.mode === "approve") {
+            if (implementDialogTicket.action === "approve") {
               handleApprove(implementDialogTicket.id, instructions);
             } else {
               handleRetry(implementDialogTicket.id, instructions);

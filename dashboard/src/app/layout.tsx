@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Automation Dashboard",
+  title: "GitHub Claudomator",
   description: "GitHub ticket automation pipeline control plane",
 };
 
