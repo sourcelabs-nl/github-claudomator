@@ -84,9 +84,7 @@ ${ASSESSMENT}
 fi
 
 # Run Claude Code headless with /opsx:ff
-PROMPT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disable or bypass the sandbox. If a command fails due to sandbox restrictions, report the failure — do not work around it by disabling security measures.
-
-IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing acceptance criteria, missing technical context, or has insufficient detail to produce a confident plan — you MUST STOP IMMEDIATELY. Do NOT guess or make assumptions. Instead, output ONLY a JSON object (no markdown, no code fences) listing the specific questions that need answers:
+PROMPT="IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing acceptance criteria, missing technical context, or has insufficient detail to produce a confident plan — you MUST STOP IMMEDIATELY. Do NOT guess or make assumptions. Instead, output ONLY a JSON object (no markdown, no code fences) listing the specific questions that need answers:
 {\"status\": \"needs_clarification\", \"questions\": [\"Question 1\", \"Question 2\"]}
 ${IMAGE_PROMPT}${ASSESSMENT_BLOCK}
 Only if the ticket is fully clear and you can confidently plan it, proceed with: /opsx:ff ${CHANGE_NAME} — ${TITLE}. ${BODY}"

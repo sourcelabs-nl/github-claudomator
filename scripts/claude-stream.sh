@@ -85,7 +85,11 @@ if [ -n "$TOOL_DIRS" ]; then
 "
 fi
 
-PROMPT="${ENV_HINT}${PROMPT}"
+SANDBOX_HINT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disable or bypass the sandbox. If a command fails due to sandbox restrictions, report the failure — do not work around it by disabling security measures.
+
+"
+
+PROMPT="${SANDBOX_HINT}${ENV_HINT}${PROMPT}"
 
 FINAL_RESULT=""
 STREAMED=false

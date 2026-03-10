@@ -80,9 +80,10 @@ The `claude-stream.sh` wrapper enforces this by checking all `settings.json` loc
 All pipeline scripts route through `claude-stream.sh`, which:
 
 1. **Verifies sandbox** is enabled before running (exits with error JSON if not)
-2. **Resolves tool paths** — the sandbox shell doesn't source nvm/fnm, so the script finds `node`, `mvn`, `java` on the host PATH and injects `export PATH=...` into the prompt so Claude can run build tools
-3. **Streams output** — runs `claude -p` with `--output-format stream-json`, pipes assistant messages to stderr (captured as dashboard logs), and captures the final result for stdout
-4. **Manages the process** — uses a FIFO and traps SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket
+2. **Prepends sandbox prohibition** — every prompt automatically gets an instruction forbidding Claude from disabling or bypassing the sandbox, so individual scripts don't need to repeat it
+3. **Resolves tool paths** — the sandbox shell doesn't source nvm/fnm, so the script finds `node`, `mvn`, `java` on the host PATH and injects `export PATH=...` into the prompt so Claude can run build tools
+4. **Streams output** — runs `claude -p` with `--output-format stream-json`, pipes assistant messages to stderr (captured as dashboard logs), and captures the final result for stdout
+5. **Manages the process** — uses a FIFO and traps SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket
 
 ### Process management
 
@@ -118,11 +119,11 @@ Each pipeline stage constructs a detailed prompt that drives Claude Code's behav
 
 **Assessment prompt** (`assess-ticket.sh`): Claude runs *inside the cloned target repo* so it has full codebase access. The prompt instructs it to search the codebase to answer its own questions before flagging anything as unclear — e.g., if the issue mentions a database table, Claude should find and read the schema rather than asking about it. It evaluates against three criteria: clear acceptance criteria, bounded scope (single PR), and sufficient technical context. The output is structured JSON with a detailed summary referencing specific files and patterns found, concrete implementation steps, and explicit assumptions. If the issue references screenshots, they are downloaded and passed to Claude as image files for multimodal analysis.
 
-**Planning prompt** (`plan-ticket.sh`): Explicitly forbids disabling or bypassing the sandbox. Includes a hard stop rule — if *anything* is unclear, Claude must stop immediately and return a `needs_clarification` JSON instead of guessing. The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis. If the ticket is clear, Claude runs the `/opsx:ff` skill which generates structured OpenSpec artifacts (proposal, design, specs, task breakdown) in the worktree.
+**Planning prompt** (`plan-ticket.sh`): Includes a hard stop rule — if *anything* is unclear, Claude must stop immediately and return a `needs_clarification` JSON instead of guessing. The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis. If the ticket is clear, Claude runs the `/opsx:ff` skill which generates structured OpenSpec artifacts (proposal, design, specs, task breakdown) in the worktree.
 
-**Implementation prompt** (`implement-ticket.sh`): Also forbids sandbox bypass. Instructs Claude to discover and respect project-specific code quality rules *before* writing any code — it must find lint configs (ESLint, ktlint, checkstyle, etc.), run existing checks, and note which tools are enforced. It runs all tests before and after implementation. User-provided instructions (optional, from the dashboard dialog) are prepended to the prompt.
+**Implementation prompt** (`implement-ticket.sh`): Instructs Claude to discover and respect project-specific code quality rules *before* writing any code — it must find lint configs (ESLint, ktlint, checkstyle, etc.), run existing checks, and note which tools are enforced. It runs all tests before and after implementation. User-provided instructions (optional, from the dashboard dialog) are prepended to the prompt.
 
-The assessment stage does not include the sandbox prohibition since it only reads and analyzes the codebase without making changes. Planning and implementation both modify files and run build tools, so the sandbox restriction is critical for those stages.
+The sandbox bypass prohibition is not repeated in individual scripts — it is centrally enforced by `claude-stream.sh` which prepends it to every prompt automatically.
 
 **Verification loop**: After implementation, Claude runs `/opsx:verify` to review its own work. If it finds issues (detected by checking `git diff`), fixes are committed and verification runs again — up to 2 attempts. The prompt instructs it to fix *all* issues including minor and cosmetic ones, not leave them as suggestions.
 
