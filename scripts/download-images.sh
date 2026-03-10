@@ -8,8 +8,10 @@ set -euo pipefail
 
 TEXT=$(cat)
 
-# Extract image URLs from markdown syntax: ![...](url)
-URLS=$(echo "$TEXT" | grep -oE '!\[[^]]*\]\((https?://[^)]+)\)' | grep -oE 'https?://[^)]+' || true)
+# Extract image URLs from markdown syntax: ![...](url) and HTML img tags: <img ... src="url" ...>
+MD_URLS=$(echo "$TEXT" | grep -oE '!\[[^]]*\]\((https?://[^)]+)\)' | grep -oE 'https?://[^)]+' || true)
+IMG_URLS=$(echo "$TEXT" | grep -oE '<img[^>]+src="(https?://[^"]+)"' | grep -oE 'https?://[^"]+' || true)
+URLS=$(printf '%s\n%s' "$MD_URLS" "$IMG_URLS" | sort -u | grep -v '^$' || true)
 
 if [ -z "$URLS" ]; then
   exit 0

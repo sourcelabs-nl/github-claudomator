@@ -76,6 +76,32 @@ export function fetchReadyTickets(
   return issues;
 }
 
+export function fetchIssue(
+  repo: string,
+  issueNumber: number
+): GitHubIssue {
+  const result = execSync(
+    `gh api repos/${repo}/issues/${issueNumber}`,
+    { encoding: "utf-8", timeout: 15000 }
+  );
+  const issue = JSON.parse(result);
+
+  // Fetch comments separately
+  const commentsResult = execSync(
+    `gh api repos/${repo}/issues/${issueNumber}/comments --paginate`,
+    { encoding: "utf-8", timeout: 15000 }
+  );
+  const commentsData = JSON.parse(commentsResult);
+  const comments = (commentsData ?? []).map((c: { body: string }) => c.body);
+
+  return {
+    number: issue.number,
+    title: issue.title,
+    body: issue.body ?? "",
+    comments,
+  };
+}
+
 export function findProjectItemId(
   repo: string,
   projectNumber: number,

@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getConfig } from "@/lib/config";
-import { fetchReadyTickets, postIssueComment, getIssueCommentBody, updateIssueComment } from "@/lib/github";
+import { fetchIssue, postIssueComment, getIssueCommentBody, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
+import { parseLastJson } from "@/lib/parse-json";
 import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
 
 export async function POST(req: NextRequest) {
@@ -36,16 +37,11 @@ export async function POST(req: NextRequest) {
   }
 
   // Re-fetch the issue to get latest comments (including the feedback we just posted)
-  let issues;
+  let issue;
   try {
-    issues = fetchReadyTickets(config.target.repo, config.target.project_number, config.target.columns.ready);
-  } catch {
-    return NextResponse.json({ error: "Failed to fetch issue data" }, { status: 500 });
-  }
-
-  const issue = issues.find((i) => i.number === ticket.issue_number);
-  if (!issue) {
-    return NextResponse.json({ error: "Issue not found in Ready column" }, { status: 404 });
+    issue = fetchIssue(config.target.repo, ticket.issue_number);
+  } catch (err) {
+    return NextResponse.json({ error: "Failed to fetch issue data", detail: String(err) }, { status: 500 });
   }
 
   const feedbackExtra = feedback?.trim() ? { feedback: feedback.trim() } : {};
@@ -62,7 +58,7 @@ export async function POST(req: NextRequest) {
 
   let assessment;
   try {
-    assessment = JSON.parse(assessResult.stdout.trim());
+    assessment = parseLastJson(assessResult.stdout);
   } catch {
     updateTicketState(ticket.id, "blocked", { questions: `Re-assessment failed: ${assessResult.stderr}` });
     addNotification(ticket.id, "blocked", `Re-assessment failed for #${ticket.issue_number}`);
@@ -87,7 +83,7 @@ export async function POST(req: NextRequest) {
 
   // Clear — mark as assessed
   const summary = formatAssessmentSummary(assessment);
-  updateTicketState(ticket.id, "assessed", { plan_summary: summary });
+  updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
   addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
 
   try {

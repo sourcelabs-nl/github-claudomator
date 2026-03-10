@@ -4,16 +4,16 @@ interface Assessment {
   assumptions?: string[];
 }
 
-/** Format assessment for the dashboard plan_summary field (plain text with bullet points). */
+/** Format assessment for the dashboard assessment_summary field (markdown). */
 export function formatAssessmentSummary(assessment: Assessment): string {
   const parts: string[] = [assessment.summary ?? ""];
   if (assessment.steps?.length) {
-    parts.push("\nSteps:\n" + assessment.steps.map((s) => `• ${s}`).join("\n"));
+    parts.push("### Steps\n\n" + assessment.steps.map((s) => `- ${s}`).join("\n"));
   }
   if (assessment.assumptions?.length) {
-    parts.push("\nAssumptions:\n" + assessment.assumptions.map((a) => `• ${a}`).join("\n"));
+    parts.push("### Assumptions\n\n" + assessment.assumptions.map((a) => `- ${a}`).join("\n"));
   }
-  return parts.join("\n");
+  return parts.join("\n\n");
 }
 
 /** Format assessment as a GitHub markdown comment. */

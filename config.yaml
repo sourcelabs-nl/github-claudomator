@@ -5,5 +5,8 @@ target:
     ready: "Ready"
     in_progress: "In progress"
 
+pipeline:
+  max_concurrent_assessments: 3
+
 dashboard:
   port: 3000

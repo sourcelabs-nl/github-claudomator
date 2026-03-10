@@ -61,6 +61,12 @@ export function getDb(): Database.Database {
     if (!columns.some((c) => c.name === "pid")) {
       _db.exec("ALTER TABLE tickets ADD COLUMN pid INTEGER");
     }
+    if (!columns.some((c) => c.name === "assessment_summary")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN assessment_summary TEXT");
+    }
+    if (!columns.some((c) => c.name === "implementation_summary")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN implementation_summary TEXT");
+    }
   }
   return _db;
 }
@@ -93,6 +99,8 @@ export interface Ticket {
   assessment_comment_id: number | null;
   pid: number | null;
   description: string | null;
+  assessment_summary: string | null;
+  implementation_summary: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -127,7 +135,7 @@ export function upsertTicket(issueNumber: number, repo: string, title: string, s
   return db.prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?").get(issueNumber, repo) as Ticket;
 }
 
-export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number }): void {
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string }): void {
   const sets = ["state = ?", "updated_at = datetime('now')"];
   const params: unknown[] = [state];
 
@@ -154,6 +162,14 @@ export function updateTicketState(id: number, state: TicketState, extra?: { plan
   if (extra?.assessment_comment_id !== undefined) {
     sets.push("assessment_comment_id = ?");
     params.push(extra.assessment_comment_id);
+  }
+  if (extra?.assessment_summary !== undefined) {
+    sets.push("assessment_summary = ?");
+    params.push(extra.assessment_summary);
+  }
+  if (extra?.implementation_summary !== undefined) {
+    sets.push("implementation_summary = ?");
+    params.push(extra.implementation_summary);
   }
   params.push(id);
 

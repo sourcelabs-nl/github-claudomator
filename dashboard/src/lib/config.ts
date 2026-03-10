@@ -11,6 +11,9 @@ export interface AppConfig {
       in_progress: string;
     };
   };
+  pipeline: {
+    max_concurrent_assessments: number;
+  };
   dashboard: {
     port: number;
   };
@@ -40,6 +43,9 @@ export function getConfig(): AppConfig {
           ready: parsed.target.columns.ready,
           in_progress: parsed.target.columns.in_progress,
         },
+      },
+      pipeline: {
+        max_concurrent_assessments: Number(parsed.pipeline?.max_concurrent_assessments ?? 3),
       },
       dashboard: {
         port: Number(parsed.dashboard?.port ?? 3000),

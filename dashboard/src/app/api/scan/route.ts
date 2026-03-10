@@ -3,6 +3,7 @@ import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, postIssueComment } from "@/lib/github";
 import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getDb } from "@/lib/db";
 import { runScript } from "@/lib/runner";
+import { parseLastJson } from "@/lib/parse-json";
 import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
 
 export async function POST() {
@@ -67,59 +68,74 @@ export async function POST() {
   return NextResponse.json({ tickets: results });
 }
 
+async function assessSingleTicket(
+  ticket: { id: number; issue_number: number },
+  issue: { number: number; title: string; body: string; comments: string[] },
+  repo: string
+) {
+  updateTicketState(ticket.id, "assessing");
+  addNotification(ticket.id, "assessing", `Assessing ticket #${ticket.issue_number}`);
+
+  try {
+    const assessResult = await runScript("assess-ticket.sh", [
+      String(issue.number),
+      issue.title,
+      issue.body,
+      JSON.stringify(issue.comments),
+    ], { REPO: repo }, ticket.id);
+
+    let assessment;
+    try {
+      assessment = parseLastJson(assessResult.stdout);
+    } catch {
+      updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr}` });
+      addNotification(ticket.id, "blocked", `Assessment failed for #${ticket.issue_number}`);
+      return;
+    }
+
+    if (assessment.status === "needs_clarification") {
+      const questionsText = assessment.questions.join("\n");
+      updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
+      addNotification(ticket.id, "needs_clarification", `Ticket #${ticket.issue_number} needs clarification`);
+
+      try {
+        const commentBody = `## Automation: Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
+        const commentId = postIssueComment(repo, issue.number, commentBody);
+        if (commentId) {
+          updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
+        }
+      } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
+    } else {
+      const summary = formatAssessmentSummary(assessment);
+      updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
+      addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
+
+      try {
+        const commentBody = formatAssessmentComment(assessment);
+        const commentId = postIssueComment(repo, issue.number, commentBody);
+        if (commentId) {
+          updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
+        }
+      } catch (err) { console.error(`Failed to post assessment comment for #${ticket.issue_number}:`, err); }
+    }
+  } catch (err) {
+    updateTicketState(ticket.id, "blocked", { questions: `Assessment error: ${String(err)}` });
+    addNotification(ticket.id, "blocked", `Assessment error for #${ticket.issue_number}`);
+  }
+}
+
 async function assessTickets(
   items: { ticket: { id: number; issue_number: number }; issue: { number: number; title: string; body: string; comments: string[] } }[],
   repo: string
 ) {
-  for (const { ticket, issue } of items) {
-    updateTicketState(ticket.id, "assessing");
-    addNotification(ticket.id, "assessing", `Assessing ticket #${ticket.issue_number}`);
+  const config = getConfig();
+  const maxConcurrent = config.pipeline.max_concurrent_assessments;
 
-    try {
-      const assessResult = await runScript("assess-ticket.sh", [
-        String(issue.number),
-        issue.title,
-        issue.body,
-        JSON.stringify(issue.comments),
-      ], { REPO: repo }, ticket.id);
-
-      let assessment;
-      try {
-        assessment = JSON.parse(assessResult.stdout.trim());
-      } catch {
-        updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr}` });
-        addNotification(ticket.id, "blocked", `Assessment failed for #${ticket.issue_number}`);
-        continue;
-      }
-
-      if (assessment.status === "needs_clarification") {
-        const questionsText = assessment.questions.join("\n");
-        updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
-        addNotification(ticket.id, "needs_clarification", `Ticket #${ticket.issue_number} needs clarification`);
-
-        try {
-          const commentBody = `## Automation: Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-          const commentId = postIssueComment(repo, issue.number, commentBody);
-          if (commentId) {
-            updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
-          }
-        } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
-      } else {
-        const summary = formatAssessmentSummary(assessment);
-        updateTicketState(ticket.id, "assessed", { plan_summary: summary });
-        addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
-
-        try {
-          const commentBody = formatAssessmentComment(assessment);
-          const commentId = postIssueComment(repo, issue.number, commentBody);
-          if (commentId) {
-            updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
-          }
-        } catch (err) { console.error(`Failed to post assessment comment for #${ticket.issue_number}:`, err); }
-      }
-    } catch (err) {
-      updateTicketState(ticket.id, "blocked", { questions: `Assessment error: ${String(err)}` });
-      addNotification(ticket.id, "blocked", `Assessment error for #${ticket.issue_number}`);
-    }
+  // Process in batches of maxConcurrent
+  for (let i = 0; i < items.length; i += maxConcurrent) {
+    const batch = items.slice(i, i + maxConcurrent);
+    await Promise.all(
+      batch.map(({ ticket, issue }) => assessSingleTicket(ticket, issue, repo))
+    );
   }
 }

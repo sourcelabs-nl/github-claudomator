@@ -78,7 +78,7 @@ function recoverImplementing(ticket: Ticket, result: Record<string, unknown>): v
   if (result.status === "success" && result.pr_url) {
     updateTicketState(ticket.id, "pr_created", {
       pr_url: result.pr_url as string,
-      plan_summary: (result.summary as string) ?? "",
+      implementation_summary: (result.summary as string) ?? "",
     });
     addNotification(ticket.id, "pr_created", `Recovered: PR created for #${ticket.issue_number}: ${result.pr_url}`);
   } else {
@@ -115,7 +115,7 @@ function recoverAssessing(ticket: Ticket, result: Record<string, unknown>): void
     addNotification(ticket.id, "needs_clarification", `Recovered: ticket #${ticket.issue_number} needs clarification`);
   } else {
     const summary = (result.summary as string) ?? "";
-    updateTicketState(ticket.id, "assessed", { plan_summary: summary });
+    updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
     addNotification(ticket.id, "assessed", `Recovered: ticket #${ticket.issue_number} assessed and ready`);
   }
 }

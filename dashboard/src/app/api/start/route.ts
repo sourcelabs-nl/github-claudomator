@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
-import { fetchReadyTickets, postIssueComment, moveProjectItem } from "@/lib/github";
+import { fetchIssue, findProjectItemId, postIssueComment, moveProjectItem } from "@/lib/github";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { runScript } from "@/lib/runner";
+import { parseLastJson } from "@/lib/parse-json";
 
 export async function POST(req: NextRequest) {
   const { id } = await req.json();
@@ -10,60 +11,47 @@ export async function POST(req: NextRequest) {
 
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  if (ticket.state !== "assessed") {
-    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', not 'assessed'` }, { status: 400 });
+  const allowedStates = ["assessed", "blocked"];
+  if (!allowedStates.includes(ticket.state)) {
+    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
   }
 
   const config = getConfig();
   const { repo, project_number, columns } = config.target;
 
-  // Fetch issue data from GitHub
-  let issues;
+  // Fetch issue data by number (no longer requires Ready column)
+  let issue;
   try {
-    issues = fetchReadyTickets(repo, project_number, columns.ready);
+    issue = fetchIssue(repo, ticket.issue_number);
   } catch (err) {
-    return NextResponse.json({ error: "Failed to fetch tickets", detail: String(err) }, { status: 500 });
-  }
-
-  const issue = issues.find((i) => i.number === ticket.issue_number);
-  if (!issue) {
-    updateTicketState(ticket.id, "blocked", { questions: "Issue not found in Ready column" });
-    return NextResponse.json({ error: `Issue #${ticket.issue_number} not found in Ready column` }, { status: 404 });
+    return NextResponse.json({ error: "Failed to fetch issue", detail: String(err) }, { status: 500 });
   }
 
   updateTicketState(ticket.id, "planning");
   addNotification(ticket.id, "planning", `Planning ticket #${ticket.issue_number}: ${ticket.title}`);
   appendStageDivider(ticket.id, "Planning");
 
-  // Move to "In Progress" on the project board
-  if (issue.projectItemId) {
-    try {
-      moveProjectItem(repo, project_number, issue.projectItemId, columns.in_progress);
-    } catch (err) {
-      console.error(`Failed to move project item to "${columns.in_progress}":`, err);
-      addNotification(ticket.id, "planning", `Warning: failed to move #${ticket.issue_number} to "${columns.in_progress}" on project board`);
+  // Best-effort: move to "In Progress" on the project board
+  try {
+    const projectItemId = findProjectItemId(repo, project_number, ticket.issue_number);
+    if (projectItemId) {
+      moveProjectItem(repo, project_number, projectItemId, columns.in_progress);
     }
-  } else {
-    console.error(`No projectItemId found for issue #${issue.number}`);
-    addNotification(ticket.id, "planning", `Warning: no project item ID found for #${ticket.issue_number}, could not move on project board`);
+  } catch (err) {
+    console.error(`Failed to move project item to "${columns.in_progress}":`, err);
+    addNotification(ticket.id, "planning", `Warning: failed to move #${ticket.issue_number} to "${columns.in_progress}" on project board`);
   }
 
   const planResult = await runScript("plan-ticket.sh", [
     String(issue.number),
     issue.title,
     issue.body,
-    ticket.plan_summary ?? "",
+    ticket.assessment_summary ?? ticket.plan_summary ?? "",
   ], { REPO: repo }, ticket.id);
 
-  // The script outputs JSON via jq at the end, but git/gh output may precede it in stdout.
-  // Extract the last JSON block from stdout.
   let plan;
   try {
-    const lastJsonStart = planResult.stdout.lastIndexOf("\n{");
-    const jsonStr = lastJsonStart >= 0
-      ? planResult.stdout.slice(lastJsonStart)
-      : planResult.stdout;
-    plan = JSON.parse(jsonStr.trim());
+    plan = parseLastJson(planResult.stdout);
   } catch {
     const errorDetail = [
       planResult.stderr && `stderr: ${planResult.stderr}`,

@@ -22,12 +22,19 @@ else
 fi
 
 WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
-if [ -d "$WORK_DIR" ]; then
-  cd "$WORK_DIR"
-  echo "Running assessment from repo: $WORK_DIR" >&2
-else
-  echo "Warning: Target repo not cloned at $WORK_DIR — running without codebase context" >&2
+if [ ! -d "$WORK_DIR" ]; then
+  echo "Cloning target repo to $WORK_DIR..." >&2
+  mkdir -p "$PROJECT_ROOT/work"
+  gh repo clone "$REPO" "$WORK_DIR" 2>&1 >&2
 fi
+
+cd "$WORK_DIR"
+echo "Updating repo before assessment..." >&2
+git fetch origin --prune 2>&1 >&2 || true
+DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+git checkout "$DEFAULT_BRANCH" 2>&1 >&2 || true
+git pull origin "$DEFAULT_BRANCH" 2>&1 >&2 || true
+echo "Running assessment from repo: $WORK_DIR" >&2
 
 # Download any screenshots from the issue body and comments
 ALL_TEXT="${BODY}
