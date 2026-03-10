@@ -1239,7 +1239,7 @@ export default function Home() {
                   </div>
 
                   {/* Inline actions + status line */}
-                  {ticket.state !== "archived" && (
+                  {ticket.state !== "archived" && ticket.state !== "dismissed" && (
                     <div className="mt-3 flex items-center justify-between">
                       {renderTicketActions(ticket)}
                       {(() => {

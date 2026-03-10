@@ -334,9 +334,9 @@ The dashboard SHALL provide a "Dismiss" option in the context menu for tickets i
 - **WHEN** the dashboard displays tickets
 - **THEN** tickets in `dismissed` state appear below active tickets, alongside archived tickets
 
-#### Scenario: Dismissed tickets do not show output log
-- **WHEN** a dismissed ticket is selected
-- **THEN** the log panel is not shown
+#### Scenario: Dismissed tickets shown same as archived
+- **WHEN** a dismissed ticket appears in the ticket list
+- **THEN** the inline actions, status line, and log panel are all hidden — matching the archived ticket appearance
 
 ### Requirement: Retry blocked tickets
 The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. The retry action auto-detects which pipeline stage to resume (assessment, planning, or implementation) based on the ticket's existing data, and the button label reflects this ("Retry Assess", "Retry Plan", "Retry Implement").
