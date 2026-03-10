@@ -256,7 +256,7 @@ function sortTickets(tickets: Ticket[], prevOrder: number[]): Ticket[] {
   });
 }
 
-function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }) {
+function TicketLogPanel({ ticketId, state, variant = "default" }: { ticketId: number; state: string; variant?: "default" | "terminal" }) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [collapsed, setCollapsed] = useState(true);
   const [hasAnyLogs, setHasAnyLogs] = useState(isActiveState(state));
@@ -323,23 +323,38 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
   const isLive = isActiveState(state);
 
   return (
-    <div className="mt-3" onClick={(e) => e.stopPropagation()}>
-      <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
+    <div className="mt-5" onClick={(e) => e.stopPropagation()}>
+      <div className={`rounded-lg overflow-hidden ${variant === "terminal" ? "border border-gray-300 dark:border-gray-700" : "border border-gray-200 dark:border-gray-700"}`}>
         <button
           onClick={() => setCollapsed(!collapsed)}
-          className="flex items-center w-full px-3 py-2 bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+          className={`flex items-center w-full px-3 transition-colors ${
+            variant === "terminal"
+              ? "py-1.5 bg-gray-100 dark:bg-gray-800/50 hover:bg-gray-200 dark:hover:bg-gray-700"
+              : "py-2 bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800"
+          }`}
         >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth={2}
-            stroke="currentColor"
-            className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${collapsed ? "" : "rotate-90"}`}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
-          </svg>
-          <span className="ml-2 text-xs font-medium text-gray-500 dark:text-gray-400">Output Log</span>
+          {variant === "terminal" ? (
+            <>
+              <div className="flex items-center gap-1.5 mr-3">
+                <span className={`w-2.5 h-2.5 rounded-full ${isLive ? "bg-green-500" : "bg-red-500"}`} />
+              </div>
+              <span className="text-[10px] font-mono font-medium text-gray-500 dark:text-gray-400">output ({isLive ? "live" : "idle"})</span>
+            </>
+          ) : (
+            <>
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                fill="none"
+                viewBox="0 0 24 24"
+                strokeWidth={2}
+                stroke="currentColor"
+                className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${collapsed ? "" : "rotate-90"}`}
+              >
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+              <span className="ml-2 text-xs font-medium text-gray-500 dark:text-gray-400">Output Log</span>
+            </>
+          )}
           <span className="ml-auto flex items-center gap-1.5">
             {isLive && (
               <>
@@ -359,7 +374,11 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
                   setRefreshCounter((c) => c + 1);
                 }}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); setRefreshCounter((c) => c + 1); } }}
-                className="ml-1 p-0.5 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors cursor-pointer"
+                className={`ml-1 p-0.5 rounded transition-colors cursor-pointer ${
+                  variant === "terminal"
+                    ? "hover:bg-gray-300 dark:hover:bg-gray-700 text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
+                    : "hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                }`}
                 title="Refresh logs"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5">
@@ -372,7 +391,7 @@ function TicketLogPanel({ ticketId, state }: { ticketId: number; state: string }
         {!collapsed && (
           <pre
             ref={logContainerRef}
-            className="text-xs font-mono whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 h-56 overflow-y-auto border-t border-gray-200 dark:border-gray-700"
+            className="text-[10px] leading-relaxed font-mono whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 h-56 overflow-y-auto border-t border-gray-200 dark:border-gray-700"
           >
             {logs.map((l) => (
               <span key={l.id} className={l.stream === "stderr" ? "text-yellow-600 dark:text-yellow-400" : l.stream === "hook" ? "text-cyan-600 dark:text-cyan-400" : ""}>
@@ -443,14 +462,14 @@ function ClarificationSection({ questions, feedback }: { questions: string; feed
         qaPairs.map((qa, i) => (
           <div key={i} className="space-y-2">
             <div className="flex justify-start">
-              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-sm text-gray-800 dark:text-blue-100">
+              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-xs text-gray-800 dark:text-blue-100">
                 <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">Claudomator</span>
                 {qa.q}
               </div>
             </div>
             {qa.a && (
               <div className="flex justify-end">
-                <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-sm text-white">
+                <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-xs text-white">
                   <span className="block text-[10px] font-medium text-blue-200 mb-0.5">You</span>
                   {qa.a}
                 </div>
@@ -462,14 +481,14 @@ function ClarificationSection({ questions, feedback }: { questions: string; feed
         <div className="space-y-2">
           {questionList.map((q, i) => (
             <div key={i} className="flex justify-start">
-              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-sm text-gray-800 dark:text-blue-100">
+              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-xs text-gray-800 dark:text-blue-100">
                 <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">Claudomator</span>
                 {q}
               </div>
             </div>
           ))}
           <div className="flex justify-end">
-            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-sm text-white">
+            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-xs text-white">
               <span className="block text-[10px] font-medium text-blue-200 mb-0.5">You</span>
               {feedback}
             </div>
@@ -1005,12 +1024,12 @@ export default function Home() {
           <button
             onClick={handleScan}
             disabled={scanning}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg font-medium text-white transition-colors"
+            className="px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
+            title="Import issues from GitHub"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-6 h-6 text-white${scanning ? " animate-spin" : ""}`}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
             </svg>
-            {scanning ? "Refreshing..." : "Refresh"}
           </button>
           <NotificationBell notifications={notifications} onClear={handleClearNotifications} />
           <button
@@ -1046,7 +1065,7 @@ export default function Home() {
             ) : projectName}
           </h2>
           {tickets.length === 0 ? (
-            <p className="text-gray-400 dark:text-gray-500">No tickets yet. Click &quot;Refresh&quot; to start.</p>
+            <p className="text-gray-400 dark:text-gray-500">No tickets yet. Click the refresh button to import issues from GitHub.</p>
           ) : (
             <div className="space-y-2">
               {(() => {
@@ -1088,26 +1107,24 @@ export default function Home() {
                     </div>
                   </div>
 
-                  {/* Status line */}
-                  {(() => {
-                    const status = getTicketStatusLine(ticket);
-                    return status ? (
-                      <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                        {status}
-                      </p>
-                    ) : null;
-                  })()}
-
-                  {/* Inline actions */}
+                  {/* Inline actions + status line */}
                   {ticket.state !== "archived" && (
-                    <div className="mt-3">
+                    <div className="mt-3 flex items-center justify-between">
                       {renderTicketActions(ticket)}
+                      {(() => {
+                        const status = getTicketStatusLine(ticket);
+                        return status ? (
+                          <span className="text-xs text-gray-500 dark:text-gray-400">
+                            {status}
+                          </span>
+                        ) : null;
+                      })()}
                     </div>
                   )}
 
                   {/* Inline log panel */}
                   {ticket.state !== "archived" && (
-                    <TicketLogPanel ticketId={ticket.id} state={ticket.state} />
+                    <TicketLogPanel ticketId={ticket.id} state={ticket.state} variant="terminal" />
                   )}
                 </div>
               ))}
@@ -1157,33 +1174,27 @@ export default function Home() {
               </div>
               <div className="p-4 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
 
+                <div className="font-medium">{selectedTicket.title}</div>
+
                 {selectedTicket.pr_url && (
-                  <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Pull Request</span>
-                    <p className="mt-1 text-sm bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
-                      <a
-                        href={selectedTicket.pr_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 dark:text-blue-400 hover:underline"
-                      >
-                        {selectedTicket.pr_url.replace(/^https?:\/\/github\.com\//, "")}
-                      </a>
-                    </p>
+                  <div className="flex items-center gap-2 text-xs bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-medium text-white ${selectedTicket.implementation_summary ? "bg-emerald-600" : "bg-purple-600"}`}>
+                      {selectedTicket.implementation_summary ? "Implemented" : "Planned"}
+                    </span>
+                    <a
+                      href={selectedTicket.pr_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-gray-500 dark:text-gray-400 hover:underline"
+                    >
+                      {selectedTicket.pr_url.replace(/^https?:\/\/github\.com\//, "")}
+                    </a>
                   </div>
                 )}
 
-                <div>
-                  <span className="text-sm text-gray-500 dark:text-gray-400">Title</span>
-                  <p className="mt-1 text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
-                    {selectedTicket.title}
-                  </p>
-                </div>
-
                 {selectedTicket.description && (
                   <div>
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Description</span>
-                    <p className="mt-1 text-sm whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
+                    <p className="text-xs whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
                       {selectedTicket.description}
                     </p>
                   </div>
@@ -1191,7 +1202,7 @@ export default function Home() {
 
                 {selectedTicket.assessment_summary?.trim() && (
                   <CollapsibleSection title="Assessment Summary">
-                    <div className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 prose prose-sm dark:prose-invert max-w-none ">
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs dark:prose-invert max-w-none whitespace-pre-wrap">
                       <ReactMarkdown>{selectedTicket.assessment_summary}</ReactMarkdown>
                     </div>
                   </CollapsibleSection>
@@ -1199,7 +1210,7 @@ export default function Home() {
 
                 {selectedTicket.plan_summary?.trim() && (
                   <CollapsibleSection title="Plan Summary">
-                    <div className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 prose prose-sm dark:prose-invert max-w-none ">
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs dark:prose-invert max-w-none whitespace-pre-wrap">
                       <ReactMarkdown>{selectedTicket.plan_summary}</ReactMarkdown>
                     </div>
                   </CollapsibleSection>
@@ -1207,7 +1218,7 @@ export default function Home() {
 
                 {selectedTicket.implementation_summary?.trim() && (
                   <CollapsibleSection title="Implementation Summary">
-                    <div className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 prose prose-sm dark:prose-invert max-w-none ">
+                    <div className="text-xs text-gray-700 dark:text-gray-300 bg-gray-50/50 dark:bg-black/30 px-3 py-2 prose prose-xs dark:prose-invert max-w-none whitespace-pre-wrap">
                       <ReactMarkdown>{selectedTicket.implementation_summary}</ReactMarkdown>
                     </div>
                   </CollapsibleSection>
@@ -1223,11 +1234,9 @@ export default function Home() {
                   </CollapsibleSection>
                 )}
 
-                {selectedTicket.state !== "archived" && (
-                  <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} />
-                )}
+                <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} />
 
-                <div className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-3">
+                <div className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-3">
                   <span>Created: {new Date(selectedTicket.created_at).toLocaleString()}</span>
                   <span>&middot;</span>
                   <span>Updated: {new Date(selectedTicket.updated_at).toLocaleString()}</span>
