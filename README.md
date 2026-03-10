@@ -13,7 +13,7 @@ Automated pipeline that picks up GitHub issues from a Project board, assesses an
 5. **Implement** — You approve with optional instructions, then Claude Code implements the tasks in the worktree, runs tests and linters, and marks the PR as ready for review
 6. **Verify & Archive** — Post-implementation verification with up to 2 fix attempts, then archives the OpenSpec change
 
-Each ticket gets its own git worktree for isolation. The dashboard shows real-time streaming logs, ticket states, assessment/plan/implementation summaries, and provides action controls at every stage.
+Each ticket gets its own git worktree for isolation. The dashboard shows real-time streaming logs (with terminal-style headers in the ticket list), ticket states, assessment/plan/implementation summaries rendered as markdown, and provides action controls at every stage.
 
 ### Ticket States
 
@@ -27,7 +27,7 @@ At any point a ticket can move to `needs_clarification` (with questions posted a
 
 | Action | Description |
 |---|---|
-| **Refresh** | Scan the project board for new "Ready" issues and auto-assess them |
+| **Refresh** (icon button) | Scan the project board for new "Ready" issues and auto-assess them |
 | **Start** | Begin planning an assessed ticket |
 | **Implement** | Approve a plan and trigger implementation |
 | **Provide Feedback** | Add context before re-assessing |
@@ -253,7 +253,7 @@ work/                    # Cloned target repo and worktrees (auto-created)
 ## Usage
 
 1. Open the dashboard at `http://localhost:3000`
-2. Click **Refresh** to fetch issues from the Ready column
+2. Click the **refresh button** (circular arrow icon) to fetch issues from the Ready column
 3. Tickets are automatically assessed — review the assessment summary
 4. Click **Start** on an assessed ticket to begin planning
 5. Review the draft PR with OpenSpec artifacts

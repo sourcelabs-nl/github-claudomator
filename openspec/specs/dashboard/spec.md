@@ -6,10 +6,10 @@ Provide a web-based interface for managing the ticket automation pipeline, inclu
 ## Requirements
 
 ### Requirement: Refresh tickets from GitHub with auto-assessment and auto-archive
-The dashboard SHALL provide a "Refresh" button that fetches all tickets from the configured GitHub Project board's "Ready" column, adds new tickets in a `queued` state with auto-assessment, updates existing ticket titles and descriptions, and auto-archives pre-work tickets that are no longer in the Ready column.
+The dashboard SHALL provide an icon-only refresh button (with tooltip "Import issues from GitHub") that fetches all tickets from the configured GitHub Project board's "Ready" column, adds new tickets in a `queued` state with auto-assessment, updates existing ticket titles and descriptions, and auto-archives pre-work tickets that are no longer in the Ready column. The button icon SHALL animate (spin) while a scan is in progress.
 
 #### Scenario: User refreshes tickets
-- **WHEN** the user clicks "Refresh"
+- **WHEN** the user clicks the refresh button
 - **THEN** all issues from the "Ready" column are added to the dashboard with state `queued`
 - **AND** already-imported tickets have their title and description updated from GitHub
 - **AND** each new ticket is automatically assessed in concurrent batches (controlled by `max_concurrent_assessments` config)
@@ -141,7 +141,7 @@ The dashboard SHALL poll for updated ticket and notification data every 5 second
 - **THEN** the dashboard reflects the change within 5 seconds without manual page refresh
 
 ### Requirement: Per-ticket inline log panel
-The dashboard SHALL display a collapsible log panel directly below each ticket that has log output. The panel streams stdout/stderr from the running pipeline script in near real-time. Logs are lazy-loaded — only fetched from the API when the panel is expanded.
+The dashboard SHALL display a collapsible log panel directly below each ticket that has log output. The panel streams stdout/stderr from the running pipeline script in near real-time. Logs are lazy-loaded — only fetched from the API when the panel is expanded. In the ticket list, the log panel uses a terminal-style header with traffic-light dot (green when live, red when idle) and monospace "output (live/idle)" label. In the detail panel, a standard collapsible section style is used.
 
 #### Scenario: Log panel appears for tickets with logs
 - **WHEN** a ticket has log entries in the database
@@ -207,31 +207,31 @@ The dashboard SHALL store and display the assessment summary for tickets in `ass
 
 #### Scenario: Assessment summary shown
 - **WHEN** a ticket has a non-empty assessment summary
-- **THEN** the detail panel shows an "Assessment Summary" section with the summary rendered as markdown
+- **THEN** the detail panel shows a collapsible "Assessment Summary" section with the summary rendered as markdown with constrained heading sizes
 
 ### Requirement: Display plan summary
 The dashboard SHALL store and display the plan summary for tickets in `plan_ready` state and beyond.
 
 #### Scenario: Plan summary shown
 - **WHEN** a ticket has a non-empty plan summary
-- **THEN** the detail panel shows a "Plan Summary" section with the summary rendered as markdown
+- **THEN** the detail panel shows a collapsible "Plan Summary" section with the summary rendered as markdown with constrained heading sizes
 
 ### Requirement: Display implementation summary
 The dashboard SHALL store and display the implementation summary (Claude's output) for tickets in `pr_created` state and beyond.
 
 #### Scenario: Implementation summary shown
 - **WHEN** a ticket has a non-empty implementation summary
-- **THEN** the detail panel shows an "Implementation Summary" section with the summary rendered as markdown
+- **THEN** the detail panel shows a collapsible "Implementation Summary" section with the summary rendered as markdown with constrained heading sizes
 
 ### Requirement: Display Q&A for tickets needing clarification
-The dashboard SHALL display clarification questions and any feedback answers in the detail panel, styled consistently with other summary sections (markdown in a gray box). When feedback is structured as Q/A pairs, they are displayed with bold labels.
+The dashboard SHALL display clarification questions and any feedback answers in the detail panel as chat-style bubbles. Questions (from Claudomator) appear as left-aligned gray bubbles; answers (from the user) appear as right-aligned light-blue bubbles. Both use subtle, muted colors.
 
 #### Scenario: Q&A displayed
 - **WHEN** a ticket has questions and feedback
 - **THEN** the detail panel shows Q&A pairs formatted with markdown styling
 
 ### Requirement: Show full details for archived tickets
-The dashboard SHALL show the same detail panel content (assessment summary, plan summary, implementation summary, Q&A, description, logs) for archived tickets as for active tickets.
+The dashboard SHALL show the same detail panel content (assessment summary, plan summary, implementation summary, Q&A, description, output log) for archived tickets as for active tickets.
 
 #### Scenario: Archived ticket details visible
 - **WHEN** the user selects an archived ticket
@@ -330,16 +330,20 @@ The detail panel on the right side SHALL have a close button (×) that dismisses
 - **WHEN** the user clicks the × button on the detail panel
 - **THEN** the panel is dismissed and the ticket list returns to full width
 
-### Requirement: Display ticket description
-The detail panel SHALL show the ticket's description (GitHub issue body) when available, displayed below the title in a scrollable container.
+### Requirement: Display ticket title and description in detail panel
+The detail panel SHALL show the ticket title inline at the top of the content area. Below the title, the description (GitHub issue body) is shown in a collapsible "Description" section (open by default) rendered as markdown with constrained heading sizes. When a PR URL exists, it is shown between the title and description with a status badge ("Planned" in purple or "Implemented" in emerald) and a bold gray link.
 
 #### Scenario: Ticket with description
 - **WHEN** the user selects a ticket that has a description
-- **THEN** the detail panel shows the description below the title
+- **THEN** the detail panel shows the description in a collapsible section (open by default) rendered as markdown
 
 #### Scenario: Ticket without description
 - **WHEN** the user selects a ticket with no description
 - **THEN** the description section is not shown
+
+#### Scenario: Ticket with PR URL
+- **WHEN** a ticket has a PR URL
+- **THEN** a badge ("Implemented" if implementation summary exists, otherwise "Planned") is shown alongside the PR link
 
 ### Requirement: Surface project board move failures
 The dashboard SHALL surface failures when moving tickets on the GitHub Project board as notifications, rather than silently logging to console.
