@@ -102,6 +102,24 @@ Each ticket being planned/implemented gets its own **git worktree** branched fro
 - Each ticket's changes are isolated until merged
 - Restarting a ticket cleans up its worktree and branch
 
+### Repository freshness
+
+The pipeline ensures every stage works with the latest data across two dimensions: the **codebase** (git) and the **issue data** (GitHub API).
+
+**Codebase freshness** — each script updates the local repo before Claude touches it:
+
+- **Assessment**: auto-clones the target repo if it doesn't exist yet, then runs `git fetch --prune`, checks out the default branch, and pulls latest changes before every assessment
+- **Planning**: fetches from origin with prune, cleans up any stale worktree and branch from previous runs, then creates a fresh worktree from `origin/main` (or reuses an existing remote branch if re-planning)
+- **Implementation**: if the worktree is missing or invalid (e.g. after a dashboard restart), it recreates it from the remote branch. Runs `git pull` before starting work, and `git pull --rebase` before pushing to avoid conflicts with any upstream changes
+
+**Issue data freshness** — each action re-fetches from GitHub before passing data to Claude:
+
+- **Scan** refreshes title and description for already-tracked tickets, so changes made directly on GitHub are picked up
+- **Start**, **reassess**, and **retry** all call `fetchIssue` to get the latest issue body and comments before passing them to the assessment or planning prompt — this means clarifications added as GitHub comments are included automatically
+- **Sync with GitHub** is a manual dashboard action that pulls the latest title and description on demand, useful after editing an issue body outside the pipeline
+
+This means you can update an issue on GitHub (add details, answer questions, refine requirements) and the next pipeline action will automatically pick up those changes.
+
 ### SQLite state management (`automation.db`)
 
 The pipeline uses a local SQLite database as its single source of state. It is auto-created on first dashboard start and requires no external database setup. It stores:
