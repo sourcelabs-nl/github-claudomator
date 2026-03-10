@@ -469,15 +469,15 @@ function ClarificationSection({ questions, feedback }: { questions: string; feed
         qaPairs.map((qa, i) => (
           <div key={i} className="space-y-2">
             <div className="flex justify-start">
-              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-xs text-gray-800 dark:text-blue-100">
-                <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">Claudomator</span>
+              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-gray-100 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300">
+                <span className="block text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">Claudomator</span>
                 {qa.q}
               </div>
             </div>
             {qa.a && (
               <div className="flex justify-end">
-                <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-xs text-white">
-                  <span className="block text-[10px] font-medium text-blue-200 mb-0.5">You</span>
+                <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-50 dark:bg-blue-900/30 text-xs text-gray-600 dark:text-gray-300">
+                  <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">You</span>
                   {qa.a}
                 </div>
               </div>
@@ -488,15 +488,15 @@ function ClarificationSection({ questions, feedback }: { questions: string; feed
         <div className="space-y-2">
           {questionList.map((q, i) => (
             <div key={i} className="flex justify-start">
-              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-xs text-gray-800 dark:text-blue-100">
-                <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">Claudomator</span>
+              <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-gray-100 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300">
+                <span className="block text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">Claudomator</span>
                 {q}
               </div>
             </div>
           ))}
           <div className="flex justify-end">
-            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-600 text-xs text-white">
-              <span className="block text-[10px] font-medium text-blue-200 mb-0.5">You</span>
+            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tr-sm bg-blue-50 dark:bg-blue-900/30 text-xs text-gray-600 dark:text-gray-300">
+              <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">You</span>
               {feedback}
             </div>
           </div>
@@ -504,8 +504,8 @@ function ClarificationSection({ questions, feedback }: { questions: string; feed
       ) : (
         questionList.map((q, i) => (
           <div key={i} className="flex justify-start">
-            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-blue-100 dark:bg-blue-900/50 text-sm text-gray-800 dark:text-blue-100">
-              <span className="block text-[10px] font-medium text-blue-400 dark:text-blue-400 mb-0.5">Claudomator</span>
+            <div className="max-w-[85%] px-3 py-2 rounded-xl rounded-tl-sm bg-gray-100 dark:bg-gray-800 text-xs text-gray-600 dark:text-gray-300">
+              <span className="block text-[10px] font-medium text-gray-400 dark:text-gray-500 mb-0.5">Claudomator</span>
               {q}
             </div>
           </div>
