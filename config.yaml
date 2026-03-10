@@ -1,5 +1,6 @@
 target:
   repo: "sourcelabs-nl/sourcelabs-administration"
+  project_name: "Sourcelabs Administration"
   project_number: 4
   columns:
     ready: "Ready"

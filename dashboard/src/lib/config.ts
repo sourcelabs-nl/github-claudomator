@@ -5,6 +5,7 @@ import YAML from "yaml";
 export interface AppConfig {
   target: {
     repo: string;
+    project_name?: string;
     project_number: number;
     columns: {
       ready: string;
@@ -38,6 +39,7 @@ export function getConfig(): AppConfig {
     _config = {
       target: {
         repo: parsed.target.repo,
+        project_name: parsed.target.project_name,
         project_number: Number(parsed.target.project_number),
         columns: {
           ready: parsed.target.columns.ready,

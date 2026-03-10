@@ -794,6 +794,7 @@ export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [projectName, setProjectName] = useState<string>("Tickets");
   const [projectRepo, setProjectRepo] = useState<string>("");
+  const [projectNumber, setProjectNumber] = useState<number | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -832,6 +833,7 @@ export default function Home() {
     fetch("/api/config").then(res => res.ok ? res.json() : null).then(data => {
       if (data?.projectName) setProjectName(data.projectName);
       if (data?.repo) setProjectRepo(data.repo);
+      if (data?.projectNumber) setProjectNumber(data.projectNumber);
     });
     fetchData();
     const interval = setInterval(fetchData, 5000);
@@ -1165,8 +1167,8 @@ export default function Home() {
         <div className={selectedTicket ? "col-span-2" : ""}>
           <h2 className="text-lg font-semibold mb-4">
             Project:{" "}
-            {projectRepo ? (
-              <a href={`https://github.com/${projectRepo}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
+            {projectRepo && projectNumber ? (
+              <a href={`https://github.com/orgs/${projectRepo.split("/")[0]}/projects/${projectNumber}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
                 {projectName}
               </a>
             ) : projectName}
