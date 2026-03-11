@@ -103,6 +103,14 @@ Each ticket being planned/implemented gets its own **git worktree** branched fro
 - Each ticket's changes are isolated until merged
 - Restarting a ticket cleans up its worktree and branch
 
+**Why manual worktrees instead of Claude Code's built-in `--worktree` isolation?**
+
+Claude Code offers built-in worktree isolation (via the `--worktree` CLI flag or `isolation: "worktree"` on the Agent tool), which creates an ephemeral worktree per invocation and cleans it up when done. This works well for single-shot tasks but doesn't fit a multi-stage pipeline.
+
+The pipeline runs Claude Code multiple times against the same worktree across stages: plan → implement → verify → archive. Each invocation needs to pick up where the previous one left off — the planned artifacts, committed code, and git branch must persist between stages. Claude Code's built-in isolation creates a *fresh* worktree each time, so cross-invocation state would be lost.
+
+By managing worktrees manually (`git worktree add` in the scripts, paths in `work/worktrees/<name>`), the pipeline controls the full lifecycle: creation during planning, reuse during implementation and verification, and cleanup on dismiss/restart/archive.
+
 ### Repository freshness
 
 The pipeline ensures every stage works with the latest data across two dimensions: the **codebase** (git) and the **issue data** (GitHub API).
