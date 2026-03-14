@@ -78,6 +78,33 @@ Without sandbox, `--dangerously-skip-permissions` gives Claude unrestricted acce
 
 The `claude-stream.sh` wrapper enforces this by checking all `settings.json` locations for `"sandbox": { "enabled": true }` and refusing to run if sandbox is not found.
 
+#### Sandbox best practices for worktree pipelines
+
+The sandbox restricts filesystem writes to a set of allowed paths. Since worktrees live under `work/worktrees/` inside the project directory, they are writable by default (the project directory is always allowed). However, build tools and Claude itself need access to additional paths:
+
+- **`/tmp` and `/private/tmp`** — many build tools (Maven, npm, compilers) use temp directories for caches, intermediate output, and lock files. Without write access, builds will fail with permission errors
+- **`~/.m2`** — Maven's local repository cache. Required for any JVM project so dependencies can be downloaded and cached
+- **`~/.npm`** — npm's global cache. Required for frontend projects
+
+Configure these in `~/.claude/settings.json`:
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "permissions": {
+      "fs": {
+        "write": ["~/.m2", "~/.npm", "/tmp", "/private/tmp"]
+      }
+    }
+  }
+}
+```
+
+**Why `~/.claude/settings.json` and not project-level settings?** Sandbox permissions in the global settings file apply to all Claude Code invocations, including headless runs with `--dangerously-skip-permissions`. Project-level settings (`.claude/settings.json`) also work, but global settings ensure consistency across all worktrees and repos that the pipeline may operate on.
+
+**Diagnosing sandbox issues**: if a build tool fails with "Operation not permitted" or "Permission denied" for a path outside the allowed list, add that path to `sandbox.permissions.fs.write`. Common culprits include language-specific caches (`~/.gradle`, `~/.cargo`, `~/.cache`) and tool config directories.
+
 ### `claude-stream.sh` — Central wrapper
 
 All pipeline scripts route through `claude-stream.sh`, which:
@@ -230,15 +257,22 @@ claude
 # then type: /sandbox
 ```
 
-Or add to `~/.claude/settings.json`:
+Or add to `~/.claude/settings.json` (recommended — includes write permissions needed by build tools):
 
 ```json
 {
   "sandbox": {
-    "enabled": true
+    "enabled": true,
+    "permissions": {
+      "fs": {
+        "write": ["~/.m2", "~/.npm", "/tmp", "/private/tmp"]
+      }
+    }
   }
 }
 ```
+
+Adjust the write paths for your stack — see [Sandbox best practices for worktree pipelines](#sandbox-best-practices-for-worktree-pipelines) for details.
 
 ### 5. Start the dashboard
 
