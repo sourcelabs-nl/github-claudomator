@@ -12,7 +12,7 @@ The dashboard SHALL provide an icon-only refresh button (with tooltip "Import is
 - **WHEN** the user clicks the refresh button
 - **THEN** all issues from the "Ready" column are added to the dashboard with state `queued`
 - **AND** already-imported tickets have their title and description updated from GitHub
-- **AND** each new ticket is automatically assessed in concurrent batches (controlled by `max_concurrent_assessments` config)
+- **AND** each new ticket is automatically assessed in concurrent batches (controlled by `max_concurrent_pipelines` config)
 
 #### Scenario: Auto-archive tickets removed from Ready column
 - **WHEN** the user clicks "Refresh"

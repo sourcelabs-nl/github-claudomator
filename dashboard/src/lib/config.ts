@@ -13,7 +13,9 @@ export interface AppConfig {
     };
   };
   pipeline: {
-    max_concurrent_assessments: number;
+    max_concurrent_pipelines: number;
+    max_impl_attempts: number;
+    max_verify_attempts: number;
   };
   dashboard: {
     port: number;
@@ -47,7 +49,9 @@ export function getConfig(): AppConfig {
         },
       },
       pipeline: {
-        max_concurrent_assessments: Number(parsed.pipeline?.max_concurrent_assessments ?? 3),
+        max_concurrent_pipelines: Number(parsed.pipeline?.max_concurrent_pipelines ?? 3),
+        max_impl_attempts: Number(parsed.pipeline?.max_impl_attempts ?? 3),
+        max_verify_attempts: Number(parsed.pipeline?.max_verify_attempts ?? 2),
       },
       dashboard: {
         port: Number(parsed.dashboard?.port ?? 3000),

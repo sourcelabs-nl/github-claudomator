@@ -10,7 +10,7 @@ Importing tickets SHALL automatically trigger assessment. The user MUST explicit
 
 #### Scenario: Imported tickets are auto-assessed
 - **WHEN** tickets are imported via "Refresh"
-- **THEN** each new ticket is automatically assessed in concurrent batches (controlled by `max_concurrent_assessments` config), transitioning through `queued` → `assessing` → `assessed` (or `needs_clarification`)
+- **THEN** each new ticket is automatically assessed in concurrent batches (controlled by `max_concurrent_pipelines` config), transitioning through `queued` → `assessing` → `assessed` (or `needs_clarification`)
 
 #### Scenario: Planning requires explicit start
 - **WHEN** a ticket is in `assessed` or `blocked` state

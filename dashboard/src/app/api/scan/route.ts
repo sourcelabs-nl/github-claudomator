@@ -133,7 +133,7 @@ async function assessTickets(
   repo: string
 ) {
   const config = getConfig();
-  const maxConcurrent = config.pipeline.max_concurrent_assessments;
+  const maxConcurrent = config.pipeline.max_concurrent_pipelines;
 
   // Process in batches of maxConcurrent
   for (let i = 0; i < items.length; i += maxConcurrent) {

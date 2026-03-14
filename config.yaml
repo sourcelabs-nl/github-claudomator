@@ -7,7 +7,9 @@ target:
     in_progress: "In progress"
 
 pipeline:
-  max_concurrent_assessments: 3
+  max_concurrent_pipelines: 3
+  max_impl_attempts: 3
+  max_verify_attempts: 2
 
 dashboard:
   port: 3000

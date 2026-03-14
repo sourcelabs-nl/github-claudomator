@@ -58,7 +58,7 @@ The system SHALL clone the target repository into `work/<repo-name>/` if it does
 - **THEN** the system fetches the latest changes
 
 ### Requirement: Configuration via config.yaml
-The system SHALL read target repo URL, project number, column name mappings, pipeline settings, and dashboard port from `config.yaml` at the project root. Column names are configured under `target.columns` with keys `ready` and `in_progress`. Pipeline settings include `max_concurrent_assessments` (default 3).
+The system SHALL read target repo URL, project number, column name mappings, pipeline settings, and dashboard port from `config.yaml` at the project root. Column names are configured under `target.columns` with keys `ready` and `in_progress`. Pipeline settings include `max_concurrent_pipelines` (default 3), `max_impl_attempts` (default 3), and `max_verify_attempts` (default 2).
 
 #### Scenario: Valid config
 - **WHEN** `config.yaml` contains `target.repo`, `target.project_number`, `target.columns.ready`, and `target.columns.in_progress`
@@ -73,7 +73,9 @@ target:
     ready: "Ready"
     in_progress: "In progress"
 pipeline:
-  max_concurrent_assessments: 3
+  max_concurrent_pipelines: 3
+  max_impl_attempts: 3
+  max_verify_attempts: 2
 dashboard:
   port: 3000
 ```

@@ -10,8 +10,8 @@ Automated pipeline that picks up GitHub issues from a Project board, assesses an
 2. **Assess** — Claude Code auto-clones the target repo if needed, then evaluates the ticket with full codebase access. It produces an assessment summary or posts clarification questions as GitHub comments if details are missing
 3. **Plan** — Claude Code creates OpenSpec artifacts (proposal, design, specs, tasks) in a git worktree and opens a draft PR for review
 4. **Review** — You review the plan on the dashboard, then approve or reject
-5. **Implement** — You approve with optional instructions, then Claude Code implements the tasks in the worktree, runs tests and linters, and marks the PR as ready for review. If implementation produces no changes (Claude blocked or failed silently), it automatically retries up to 3 attempts (the "Ralph loop")
-6. **Verify & Archive** — Post-implementation verification with up to 2 fix attempts, then archives the OpenSpec change
+5. **Implement** — You approve with optional instructions, then Claude Code implements the tasks in the worktree, runs tests and linters, and marks the PR as ready for review. If implementation produces no changes (Claude blocked or failed silently), it automatically retries (the "Ralph loop", configurable via `max_impl_attempts` in config.yaml)
+6. **Verify & Archive** — Post-implementation verification with up to `max_verify_attempts` fix attempts (configurable), then archives the OpenSpec change
 
 Each ticket gets its own git worktree for isolation. The dashboard shows real-time streaming logs (with terminal-style headers in the ticket list), ticket states, assessment/plan/implementation summaries rendered as markdown, and provides action controls at every stage. Tickets can be maximized to full-screen from the list view, and filtered by status via a popover.
 
@@ -182,7 +182,7 @@ Each pipeline stage constructs a detailed prompt that drives Claude Code's behav
 
 The sandbox bypass prohibition is not repeated in individual scripts — it is centrally enforced by `claude-stream.sh` which prepends it to every prompt automatically.
 
-**Implementation retry loop ("Ralph loop")**: If Claude's implementation run produces no file changes (no git diff, no new files), the system automatically retries up to 3 attempts total. This handles cases where Claude blocks, fails silently, or encounters transient API errors. Each attempt is logged with its attempt number.
+**Implementation retry loop ("Ralph loop")**: If Claude's implementation run produces no file changes (no git diff, no new files), the system automatically retries up to `max_impl_attempts` times (default 3, configurable in config.yaml). This handles cases where Claude blocks, fails silently, or encounters transient API errors. Each attempt is logged with its attempt number. Verification retries are controlled by `max_verify_attempts` (default 2).
 
 **Verification loop**: After implementation, Claude runs `/opsx:verify` to review its own work. If it finds issues (detected by checking `git diff`), fixes are committed and verification runs again — up to 2 attempts. The prompt instructs it to fix *all* issues including minor and cosmetic ones, not leave them as suggestions.
 
@@ -224,7 +224,9 @@ target:
     in_progress: "In progress"
 
 pipeline:
-  max_concurrent_assessments: 3
+  max_concurrent_pipelines: 3
+  max_impl_attempts: 3
+  max_verify_attempts: 2
 
 dashboard:
   port: 3000

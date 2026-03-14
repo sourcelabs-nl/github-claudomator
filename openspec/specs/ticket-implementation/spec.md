@@ -25,7 +25,7 @@ The implementation script SHALL instruct Claude Code to discover project-specifi
 - **THEN** it runs all project linters/formatters and fixes any violations
 
 ### Requirement: Implement ticket in existing worktree with retry loop
-The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-permissions` from the ticket's existing worktree, running `/opsx:apply` to implement the planned tasks. If the worktree is missing or invalid (e.g., after a server restart), it is recreated from the remote branch. If the implementation produces no file changes (Claude blocked or failed silently), the system SHALL retry up to 3 attempts total before proceeding.
+The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-permissions` from the ticket's existing worktree, running `/opsx:apply` to implement the planned tasks. If the worktree is missing or invalid (e.g., after a server restart), it is recreated from the remote branch. If the implementation produces no file changes (Claude blocked or failed silently), the system SHALL retry up to `max_impl_attempts` times (default 3, configurable in config.yaml) before proceeding.
 
 #### Scenario: Successful implementation
 - **WHEN** the user triggers implementation for a ticket in `plan_ready` state
@@ -33,7 +33,7 @@ The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-pe
 
 #### Scenario: Implementation produces no changes
 - **WHEN** Claude Code finishes but no files were changed (no git diff, no new files)
-- **THEN** the system retries the implementation, up to 3 attempts total
+- **THEN** the system retries the implementation, up to `max_impl_attempts` times (configurable)
 - **AND** each attempt is logged with its attempt number
 
 #### Scenario: Implementation succeeds on retry
@@ -41,7 +41,7 @@ The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-pe
 - **THEN** the system stops retrying and proceeds with commit and verification
 
 #### Scenario: All implementation attempts produce no changes
-- **WHEN** all 3 attempts produce no file changes
+- **WHEN** all `max_impl_attempts` attempts produce no file changes
 - **THEN** the system proceeds to the commit/verify steps (which will likely result in no changes)
 
 #### Scenario: Worktree recreated if missing
@@ -68,7 +68,7 @@ The implementation script SHALL run `git pull` in the worktree before starting C
 - **THEN** `git pull` runs in the worktree to pull any upstream changes
 
 ### Requirement: Verify implementation after apply
-The system SHALL run `/opsx:verify` after implementation to check correctness. If verify produces code changes (fixes), they are committed and verification is retried, up to 2 attempts.
+The system SHALL run `/opsx:verify` after implementation to check correctness. If verify produces code changes (fixes), they are committed and verification is retried, up to `max_verify_attempts` times (default 2, configurable in config.yaml).
 
 #### Scenario: Verification passes
 - **WHEN** `/opsx:verify` runs and finds no issues
@@ -79,7 +79,7 @@ The system SHALL run `/opsx:verify` after implementation to check correctness. I
 - **THEN** the fixes are committed and verification is retried
 
 #### Scenario: Verification retries exhausted
-- **WHEN** verification still produces changes after 2 attempts
+- **WHEN** verification still produces changes after `max_verify_attempts` attempts
 - **THEN** the pipeline proceeds to archive with the latest fixes committed
 
 ### Requirement: Archive change after implementation
