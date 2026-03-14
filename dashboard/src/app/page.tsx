@@ -1246,24 +1246,25 @@ export default function Home() {
         </div>
       </div>
 
-      <div className={`grid gap-8 ${selectedTicket && !maximizedTicketId ? "grid-cols-3" : "grid-cols-1"}`}>
+      <div className={`grid gap-8 ${selectedTicket ? "grid-cols-3" : "grid-cols-1"}`}>
         {/* Maximized ticket */}
         {maximizedTicketId && (() => {
           const ticket = tickets.find((t) => t.id === maximizedTicketId);
           if (!ticket) return null;
           return (
-            <div className="p-6 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
+            <div className={`p-6 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4 ${selectedTicket ? "col-span-2" : ""}`}>
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 cursor-pointer" onClick={() => setSelectedTicket(selectedTicket?.id === ticket.id ? null : ticket)}>
                   <a
                     href={`https://github.com/${ticket.repo}/issues/${ticket.issue_number}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-gray-400 hover:text-blue-400 font-mono text-sm"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     #{ticket.issue_number}
                   </a>
-                  <span className="font-medium text-lg">{ticket.title}</span>
+                  <span className="font-medium text-lg hover:text-blue-500 dark:hover:text-blue-400 transition-colors">{ticket.title}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <span
@@ -1365,10 +1366,10 @@ export default function Home() {
             <div className="space-y-2">
               {(() => {
                 const filtered = tickets.filter((t) => !hiddenStates.has(t.state));
+                if (filtered.length === 0) return <p className="text-gray-400 dark:text-gray-500">Nothing to assess or implement!</p>;
                 const sorted = sortTickets(filtered, ticketOrderRef.current);
                 ticketOrderRef.current = sorted.map((t) => t.id);
-                return sorted;
-              })().map((ticket) => (
+                return sorted.map((ticket) => (
                 <div
                   key={ticket.id}
                   onClick={() => setSelectedTicket(ticket)}
@@ -1432,13 +1433,14 @@ export default function Home() {
                     <TicketLogPanel ticketId={ticket.id} state={ticket.state} variant="terminal" />
                   )}
                 </div>
-              ))}
+              ));
+              })()}
             </div>
           )}
         </div>}
 
         {/* Right sidebar */}
-        {selectedTicket && !maximizedTicketId && (
+        {selectedTicket && (
         <div className="space-y-8">
           {/* Detail Panel */}
             <div>
