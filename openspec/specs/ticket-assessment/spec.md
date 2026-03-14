@@ -31,11 +31,11 @@ The system SHALL evaluate tickets against: (1) has clear acceptance criteria or 
 - **THEN** the assessment returns `needs_clarification` with a question asking for acceptance criteria
 
 ### Requirement: Include issue screenshots in assessment
-The system SHALL extract image URLs from the issue body and comments (both markdown image syntax and HTML `<img>` tags), download them to a temporary directory, and instruct Claude to read them during assessment. Images are cleaned up after the assessment completes and are never committed to the repository.
+The system SHALL extract image URLs from the issue body and comments (both markdown image syntax and HTML `<img>` tags), download them to a temporary directory with GitHub authentication, and instruct Claude to read them during assessment. Images are cleaned up after the assessment completes and are never committed to the repository. Downloaded files are validated to be actual images (not error pages).
 
 #### Scenario: Issue with screenshots
 - **WHEN** an issue body or comment contains images
-- **THEN** the images are downloaded to a temp directory and Claude is instructed to view them before assessing
+- **THEN** the images are downloaded to a temp directory (with GitHub auth token for private URLs) and Claude is instructed to view them before assessing
 
 #### Scenario: Issue without screenshots
 - **WHEN** an issue contains no images
@@ -44,6 +44,22 @@ The system SHALL extract image URLs from the issue body and comments (both markd
 #### Scenario: Image download failure
 - **WHEN** an image URL fails to download
 - **THEN** that image is skipped and the assessment proceeds with the remaining images
+
+#### Scenario: Downloaded file is not an image
+- **WHEN** a downloaded file is not a valid image (e.g. an HTML error page or "Not Found" text)
+- **THEN** the file is deleted and the assessment proceeds without it
+
+### Requirement: Validate assessment output
+The system SHALL validate that the parsed assessment JSON has a valid `status` field (`clear` or `needs_clarification`). If the parsed JSON has an unexpected structure (e.g. an API error response), the ticket SHALL be marked as `blocked` instead of falsely marking it as assessed with empty data.
+
+#### Scenario: Valid assessment result
+- **WHEN** the assessment script returns JSON with `status: "clear"` or `status: "needs_clarification"`
+- **THEN** the ticket is transitioned to the appropriate state
+
+#### Scenario: Invalid assessment result (API error)
+- **WHEN** the assessment script returns JSON without a valid `status` field (e.g. an API error)
+- **THEN** the ticket is marked as `blocked` with error details
+- **AND** the error is logged
 
 ### Requirement: Post assessment results to GitHub
 The system SHALL post assessment results as a comment on the GitHub issue for both clear and unclear assessments. Clear assessments include the summary, steps, and assumptions. Unclear assessments list the specific questions. When re-assessing, the existing comment is updated rather than creating a duplicate.

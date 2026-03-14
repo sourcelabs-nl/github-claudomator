@@ -83,9 +83,9 @@ The runner SHALL write stdout/stderr chunks from pipeline scripts to the `ticket
 - **WHEN** a pipeline script produces output
 - **THEN** each chunk is inserted into the `ticket_logs` table with the ticket ID and stream type (stdout/stderr)
 
-#### Scenario: Stage divider appended on new stage
+#### Scenario: Timestamped stage divider appended on new stage
 - **WHEN** a new pipeline stage starts for a ticket (assessment, planning, or implementation)
-- **THEN** a visual `--- Stage ---` divider is appended to the ticket's logs
+- **THEN** a timestamped visual divider `--- [YYYY-MM-DD HH:MM:SS] Stage ---` is appended to the ticket's logs
 - **AND** previous log entries are preserved (not deleted)
 
 #### Scenario: Logs cleared on restart
@@ -177,6 +177,17 @@ The `claude-stream.sh` wrapper SHALL use a named pipe (FIFO) to stream Claude's 
 #### Scenario: Clean shutdown on interrupt
 - **WHEN** the dashboard sends SIGTERM to the process
 - **THEN** the Claude process is killed and the FIFO is cleaned up
+
+### Requirement: Claude run timestamps
+The `claude-stream.sh` wrapper SHALL log a timestamped start and finish message to stderr for each Claude invocation, using the same divider format as stage dividers: `--- [YYYY-MM-DD HH:MM:SS] Claude run started ---` and `--- [YYYY-MM-DD HH:MM:SS] Claude run finished ---`.
+
+#### Scenario: Claude run start logged
+- **WHEN** `claude-stream.sh` is about to invoke Claude Code
+- **THEN** it logs `--- [YYYY-MM-DD HH:MM:SS] Claude run started ---` to stderr
+
+#### Scenario: Claude run finish logged
+- **WHEN** Claude Code finishes (regardless of success or failure)
+- **THEN** it logs `--- [YYYY-MM-DD HH:MM:SS] Claude run finished ---` to stderr
 
 ### Requirement: Cost and duration logging
 The `claude-stream.sh` wrapper SHALL extract and log the cost (in USD) and duration (in ms) from the `result` streaming event to stderr for visibility in the dashboard logs.

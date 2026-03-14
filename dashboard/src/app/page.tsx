@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import ReactMarkdown from "react-markdown";
+import * as Popover from "@radix-ui/react-popover";
 
 const mdComponents = {
   h1: ({ children, ...props }: React.ComponentPropsWithoutRef<"h4">) => <h4 className="text-xs font-semibold" {...props}>{children}</h4>,
@@ -266,9 +267,9 @@ function sortTickets(tickets: Ticket[], prevOrder: number[]): Ticket[] {
   });
 }
 
-function TicketLogPanel({ ticketId, state, variant = "default" }: { ticketId: number; state: string; variant?: "default" | "terminal" }) {
+function TicketLogPanel({ ticketId, state, variant = "default", defaultOpen = false, height = "h-56" }: { ticketId: number; state: string; variant?: "default" | "terminal"; defaultOpen?: boolean; height?: string }) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useState(!defaultOpen);
   const [hasAnyLogs, setHasAnyLogs] = useState(isActiveState(state));
   const lastLogIdRef = useRef(0);
   const [refreshCounter, setRefreshCounter] = useState(0);
@@ -401,10 +402,10 @@ function TicketLogPanel({ ticketId, state, variant = "default" }: { ticketId: nu
         {!collapsed && (
           <pre
             ref={logContainerRef}
-            className="text-[10px] leading-relaxed font-mono whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 h-56 overflow-y-auto border-t border-gray-200 dark:border-gray-700"
+            className={`text-[10px] leading-relaxed font-mono whitespace-pre-wrap text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-black/50 px-3 py-2 ${height} overflow-y-auto border-t border-gray-200 dark:border-gray-700`}
           >
             {logs.map((l) => (
-              <span key={l.id} className={l.stream === "stderr" ? "text-yellow-600 dark:text-yellow-400" : l.stream === "hook" ? "text-cyan-600 dark:text-cyan-400" : ""}>
+              <span key={l.id} className={l.stream === "stderr" ? "" : l.stream === "hook" ? "text-cyan-600 dark:text-cyan-400" : ""}>
                 {formatLogContent(l.content)}
               </span>
             ))}
@@ -424,6 +425,26 @@ function formatLogContent(content: string): React.ReactNode[] {
   let braceDepth = 0;
   let bracketDepth = 0;
 
+  function formatJsonAsText(obj: unknown, prefix = ""): string[] {
+    const lines: string[] = [];
+    if (obj && typeof obj === "object" && !Array.isArray(obj)) {
+      for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+        const label = k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+        if (v && typeof v === "object" && !Array.isArray(v)) {
+          lines.push(...formatJsonAsText(v, prefix ? `${prefix} > ${label}` : label));
+        } else if (Array.isArray(v)) {
+          lines.push(`${prefix ? `${prefix} > ` : ""}${label}:`);
+          v.forEach((item, i) => lines.push(`  ${i + 1}. ${String(item)}`));
+        } else {
+          lines.push(`${prefix ? `${prefix} > ` : ""}${label}: ${String(v)}`);
+        }
+      }
+    } else {
+      lines.push(`${prefix ? `${prefix}: ` : ""}${String(obj)}`);
+    }
+    return lines;
+  }
+
   function flushJson() {
     const raw = jsonBuffer.join("\n");
     jsonBuffer = [];
@@ -431,10 +452,10 @@ function formatLogContent(content: string): React.ReactNode[] {
     bracketDepth = 0;
     try {
       const parsed = JSON.parse(raw);
-      const pretty = JSON.stringify(parsed, null, 2);
+      const readable = formatJsonAsText(parsed);
       parts.push(
-        <span key={key++} className="block my-1 pl-2 border-l-2 border-blue-400/40 text-blue-700 dark:text-blue-300">
-          {pretty}
+        <span key={key++} className="block my-1 pl-2 border-l-2 border-gray-400/40">
+          {readable.join("\n")}
         </span>
       );
     } catch {
@@ -456,6 +477,13 @@ function formatLogContent(content: string): React.ReactNode[] {
           {line}
         </span>
       );
+    // Timestamped dividers: "--- [2026-03-14 12:55:00] Claude run started ---"
+    } else if (/^-{2,}\s+\[/.test(trimmed)) {
+      parts.push(
+        <span key={key++} className="block text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 py-0.5">
+          {line}
+        </span>
+      );
     // Cost/duration line: "[Cost: $0.12, Duration: 3400ms]"
     } else if (/^\[Cost:/.test(trimmed)) {
       parts.push(
@@ -463,6 +491,23 @@ function formatLogContent(content: string): React.ReactNode[] {
           {line}
         </span>
       );
+    // Line contains inline JSON — extract, pretty-print, and show prefix separately
+    } else if (!trimmed.startsWith("{") && trimmed.includes("{")) {
+      const jsonStart = line.indexOf("{");
+      const prefix = line.slice(0, jsonStart);
+      const jsonStr = line.slice(jsonStart);
+      try {
+        const parsed = JSON.parse(jsonStr);
+        const readable = formatJsonAsText(parsed);
+        parts.push(<span key={key++}>{prefix}</span>);
+        parts.push(
+          <span key={key++} className="block my-1 pl-2 border-l-2 border-gray-400/40">
+            {readable.join("\n")}
+          </span>
+        );
+      } catch {
+        parts.push(<span key={key++}>{line}</span>);
+      }
     } else {
       parts.push(<span key={key++}>{line}</span>);
     }
@@ -806,6 +851,14 @@ export default function Home() {
   const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
   const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
+  const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
+  const [hiddenStates, setHiddenStates] = useState<Set<string>>(() => {
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("hiddenStates");
+      if (stored) return new Set(JSON.parse(stored));
+    }
+    return new Set(["dismissed", "archived"]);
+  });
   const ticketOrderRef = useRef<number[]>([]);
 
   // Initialize dark mode from localStorage and sync to <html>
@@ -815,6 +868,15 @@ export default function Home() {
     setDarkMode(isDark);
     document.documentElement.classList.toggle("dark", isDark);
   }, []);
+
+  function toggleStateFilter(state: string) {
+    setHiddenStates((prev) => {
+      const next = new Set(prev);
+      if (next.has(state)) next.delete(state); else next.add(state);
+      localStorage.setItem("hiddenStates", JSON.stringify([...next]));
+      return next;
+    });
+  }
 
   function toggleDarkMode() {
     const next = !darkMode;
@@ -1184,23 +1246,126 @@ export default function Home() {
         </div>
       </div>
 
-      <div className={`grid gap-8 ${selectedTicket ? "grid-cols-3" : "grid-cols-1"}`}>
+      <div className={`grid gap-8 ${selectedTicket && !maximizedTicketId ? "grid-cols-3" : "grid-cols-1"}`}>
+        {/* Maximized ticket */}
+        {maximizedTicketId && (() => {
+          const ticket = tickets.find((t) => t.id === maximizedTicketId);
+          if (!ticket) return null;
+          return (
+            <div className="p-6 rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <a
+                    href={`https://github.com/${ticket.repo}/issues/${ticket.issue_number}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-gray-400 hover:text-blue-400 font-mono text-sm"
+                  >
+                    #{ticket.issue_number}
+                  </a>
+                  <span className="font-medium text-lg">{ticket.title}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2 py-1 rounded text-xs font-medium text-white ${
+                      STATE_BADGES[ticket.state]?.color ?? "bg-gray-600"
+                    }`}
+                  >
+                    {STATE_BADGES[ticket.state]?.label ?? ticket.state}
+                  </span>
+                  <TicketMenu items={getTicketMenuItems(ticket)} align="right" />
+                  <button
+                    onClick={() => setMaximizedTicketId(null)}
+                    className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+                    title="Minimize"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 9V4.5M9 9H4.5M9 9 3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5 5.25 5.25" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              {/* Inline actions + status line */}
+              {ticket.state !== "archived" && ticket.state !== "dismissed" && (
+                <div className="flex items-center justify-between">
+                  {renderTicketActions(ticket)}
+                  {(() => {
+                    const status = getTicketStatusLine(ticket);
+                    return status ? (
+                      <span className="text-xs text-gray-500 dark:text-gray-400">
+                        {status}
+                      </span>
+                    ) : null;
+                  })()}
+                </div>
+              )}
+
+              {/* Inline log panel */}
+              {ticket.state !== "archived" && ticket.state !== "dismissed" && (
+                <TicketLogPanel ticketId={ticket.id} state={ticket.state} variant="terminal" defaultOpen height="h-[calc(100vh-20rem)]" />
+              )}
+            </div>
+          );
+        })()}
+
         {/* Ticket List */}
-        <div className={selectedTicket ? "col-span-2" : ""}>
-          <h2 className="text-lg font-semibold mb-4">
-            Project:{" "}
-            {projectRepo && projectNumber ? (
-              <a href={`https://github.com/orgs/${projectRepo.split("/")[0]}/projects/${projectNumber}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
-                {projectName}
-              </a>
-            ) : projectName}
-          </h2>
+        {!maximizedTicketId && <div className={selectedTicket ? "col-span-2" : ""}>
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold">
+              Project:{" "}
+              {projectRepo && projectNumber ? (
+                <a href={`https://github.com/orgs/${projectRepo.split("/")[0]}/projects/${projectNumber}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
+                  {projectName}
+                </a>
+              ) : projectName}
+            </h2>
+            <Popover.Root>
+              <Popover.Trigger asChild>
+                <button className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 rounded-lg transition-colors">
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M12 3c2.755 0 5.455.232 8.083.678.533.09.917.556.917 1.096v1.044a2.25 2.25 0 0 1-.659 1.591l-5.432 5.432a2.25 2.25 0 0 0-.659 1.591v2.927a2.25 2.25 0 0 1-1.244 2.013L9.75 21v-6.568a2.25 2.25 0 0 0-.659-1.591L3.659 7.409A2.25 2.25 0 0 1 3 5.818V4.774c0-.54.384-1.006.917-1.096A48.32 48.32 0 0 1 12 3Z" />
+                  </svg>
+                  Filter
+                  {hiddenStates.size > 0 && (
+                    <span className="bg-gray-400 dark:bg-gray-500 text-white rounded-full px-1.5 py-0.5 text-[10px] leading-none">
+                      {Object.keys(STATE_BADGES).length - hiddenStates.size}/{Object.keys(STATE_BADGES).length}
+                    </span>
+                  )}
+                </button>
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Content
+                  align="end"
+                  sideOffset={6}
+                  className="z-50 w-52 rounded-lg border border-gray-200 bg-white shadow-xl dark:border-gray-600 dark:bg-gray-800 py-1"
+                >
+                  {Object.entries(STATE_BADGES).map(([state, badge]) => (
+                    <button
+                      key={state}
+                      onClick={() => toggleStateFilter(state)}
+                      className="flex items-center gap-2 w-full px-3 py-1.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                    >
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${badge.color} ${hiddenStates.has(state) ? "opacity-25" : ""}`} />
+                      <span className={hiddenStates.has(state) ? "opacity-50" : ""}>{badge.label}</span>
+                      {!hiddenStates.has(state) && (
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5 ml-auto text-green-500">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="m4.5 12.75 6 6 9-13.5" />
+                        </svg>
+                      )}
+                    </button>
+                  ))}
+                </Popover.Content>
+              </Popover.Portal>
+            </Popover.Root>
+          </div>
           {tickets.length === 0 ? (
             <p className="text-gray-400 dark:text-gray-500">No tickets yet. Click the refresh button to import issues from GitHub.</p>
           ) : (
             <div className="space-y-2">
               {(() => {
-                const sorted = sortTickets(tickets, ticketOrderRef.current);
+                const filtered = tickets.filter((t) => !hiddenStates.has(t.state));
+                const sorted = sortTickets(filtered, ticketOrderRef.current);
                 ticketOrderRef.current = sorted.map((t) => t.id);
                 return sorted;
               })().map((ticket) => (
@@ -1235,6 +1400,15 @@ export default function Home() {
                         {STATE_BADGES[ticket.state]?.label ?? ticket.state}
                       </span>
                       <TicketMenu items={getTicketMenuItems(ticket)} align="right" />
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setMaximizedTicketId(ticket.id); }}
+                        className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+                        title="Maximize"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15" />
+                        </svg>
+                      </button>
                     </div>
                   </div>
 
@@ -1261,10 +1435,10 @@ export default function Home() {
               ))}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Right sidebar */}
-        {selectedTicket && (
+        {selectedTicket && !maximizedTicketId && (
         <div className="space-y-8">
           {/* Detail Panel */}
             <div>
@@ -1310,7 +1484,7 @@ export default function Home() {
                 {selectedTicket.pr_url && (
                   <div className="flex items-center gap-2 text-xs bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-medium text-white ${selectedTicket.implementation_summary ? "bg-emerald-600" : "bg-purple-600"}`}>
-                      {selectedTicket.implementation_summary ? "Implemented" : "Planned"}
+                      {selectedTicket.state === "pr_created" || selectedTicket.state === "archived" ? "Implemented" : "Planned"}
                     </span>
                     <a
                       href={selectedTicket.pr_url}

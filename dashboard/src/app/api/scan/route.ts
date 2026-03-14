@@ -87,8 +87,12 @@ async function assessSingleTicket(
     let assessment;
     try {
       assessment = parseLastJson(assessResult.stdout);
-    } catch {
-      updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr}` });
+      if (assessment.status !== "clear" && assessment.status !== "needs_clarification") {
+        throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
+      }
+    } catch (err) {
+      console.error(`Assessment parse/validation failed for #${ticket.issue_number}:`, err);
+      updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr || String(err)}` });
       addNotification(ticket.id, "blocked", `Assessment failed for #${ticket.issue_number}`);
       return;
     }

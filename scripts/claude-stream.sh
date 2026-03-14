@@ -91,6 +91,8 @@ SANDBOX_HINT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disa
 
 PROMPT="${SANDBOX_HINT}${ENV_HINT}${PROMPT}"
 
+echo "--- [$(date '+%Y-%m-%d %H:%M:%S')] Claude run started ---" >&2
+
 FINAL_RESULT=""
 STREAMED_TEXT=""
 STREAMED=false
@@ -142,6 +144,8 @@ wait "$CLAUDE_PID" 2>/dev/null || true
 if [ "$STREAMED" = true ]; then
   echo "" >&2
 fi
+
+echo "--- [$(date '+%Y-%m-%d %H:%M:%S')] Claude run finished ---" >&2
 
 # Output the final result to stdout — fall back to streamed assistant text
 # when the result field is empty (e.g. when Claude ends on a tool call)

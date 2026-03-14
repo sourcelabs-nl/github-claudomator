@@ -59,8 +59,12 @@ export async function POST(req: NextRequest) {
   let assessment;
   try {
     assessment = parseLastJson(assessResult.stdout);
-  } catch {
-    updateTicketState(ticket.id, "blocked", { questions: `Re-assessment failed: ${assessResult.stderr}` });
+    if (assessment.status !== "clear" && assessment.status !== "needs_clarification") {
+      throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
+    }
+  } catch (err) {
+    console.error(`Re-assessment parse/validation failed for #${ticket.issue_number}:`, err);
+    updateTicketState(ticket.id, "blocked", { questions: `Re-assessment failed: ${assessResult.stderr || String(err)}` });
     addNotification(ticket.id, "blocked", `Re-assessment failed for #${ticket.issue_number}`);
     return NextResponse.json({ error: "Assessment failed" }, { status: 500 });
   }

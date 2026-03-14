@@ -24,12 +24,25 @@ The implementation script SHALL instruct Claude Code to discover project-specifi
 - **WHEN** Claude Code finishes implementing the tasks
 - **THEN** it runs all project linters/formatters and fixes any violations
 
-### Requirement: Implement ticket in existing worktree
-The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-permissions` from the ticket's existing worktree, running `/opsx:apply` to implement the planned tasks. If the worktree is missing or invalid (e.g., after a server restart), it is recreated from the remote branch.
+### Requirement: Implement ticket in existing worktree with retry loop
+The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-permissions` from the ticket's existing worktree, running `/opsx:apply` to implement the planned tasks. If the worktree is missing or invalid (e.g., after a server restart), it is recreated from the remote branch. If the implementation produces no file changes (Claude blocked or failed silently), the system SHALL retry up to 3 attempts total before proceeding.
 
 #### Scenario: Successful implementation
 - **WHEN** the user triggers implementation for a ticket in `plan_ready` state
 - **THEN** Claude Code implements the tasks in the worktree and commits are pushed
+
+#### Scenario: Implementation produces no changes
+- **WHEN** Claude Code finishes but no files were changed (no git diff, no new files)
+- **THEN** the system retries the implementation, up to 3 attempts total
+- **AND** each attempt is logged with its attempt number
+
+#### Scenario: Implementation succeeds on retry
+- **WHEN** a retry attempt produces file changes
+- **THEN** the system stops retrying and proceeds with commit and verification
+
+#### Scenario: All implementation attempts produce no changes
+- **WHEN** all 3 attempts produce no file changes
+- **THEN** the system proceeds to the commit/verify steps (which will likely result in no changes)
 
 #### Scenario: Worktree recreated if missing
 - **WHEN** the worktree is missing or invalid at implementation time

@@ -10,10 +10,10 @@ Automated pipeline that picks up GitHub issues from a Project board, assesses an
 2. **Assess** — Claude Code auto-clones the target repo if needed, then evaluates the ticket with full codebase access. It produces an assessment summary or posts clarification questions as GitHub comments if details are missing
 3. **Plan** — Claude Code creates OpenSpec artifacts (proposal, design, specs, tasks) in a git worktree and opens a draft PR for review
 4. **Review** — You review the plan on the dashboard, then approve or reject
-5. **Implement** — You approve with optional instructions, then Claude Code implements the tasks in the worktree, runs tests and linters, and marks the PR as ready for review
+5. **Implement** — You approve with optional instructions, then Claude Code implements the tasks in the worktree, runs tests and linters, and marks the PR as ready for review. If implementation produces no changes (Claude blocked or failed silently), it automatically retries up to 3 attempts (the "Ralph loop")
 6. **Verify & Archive** — Post-implementation verification with up to 2 fix attempts, then archives the OpenSpec change
 
-Each ticket gets its own git worktree for isolation. The dashboard shows real-time streaming logs (with terminal-style headers in the ticket list), ticket states, assessment/plan/implementation summaries rendered as markdown, and provides action controls at every stage.
+Each ticket gets its own git worktree for isolation. The dashboard shows real-time streaming logs (with terminal-style headers in the ticket list), ticket states, assessment/plan/implementation summaries rendered as markdown, and provides action controls at every stage. Tickets can be maximized to full-screen from the list view, and filtered by status via a popover.
 
 ### Ticket States
 
@@ -37,6 +37,8 @@ At any point a ticket can move to `needs_clarification` (with questions posted a
 | **Sync with GitHub** | Pull latest issue title and description from GitHub |
 | **Dismiss** | Clean up worktree and mark ticket as dismissed |
 | **Archive** | Clean up worktree and mark a completed ticket as archived |
+| **Maximize** (icon button) | Expand a ticket card to full-screen with auto-opened log panel |
+| **Filter** (popover) | Show/hide tickets by status; persisted to localStorage; dismissed/archived hidden by default |
 
 ## Architecture: Headless Claude Code with Sandbox
 
@@ -84,7 +86,8 @@ All pipeline scripts route through `claude-stream.sh`, which:
 2. **Prepends sandbox prohibition** — every prompt automatically gets an instruction forbidding Claude from disabling or bypassing the sandbox, so individual scripts don't need to repeat it
 3. **Resolves tool paths** — the sandbox shell doesn't source nvm/fnm, so the script finds `node`, `mvn`, `java` on the host PATH and injects `export PATH=...` into the prompt so Claude can run build tools
 4. **Streams output** — runs `claude -p` with `--output-format stream-json`, pipes assistant messages to stderr (captured as dashboard logs), and captures the final result for stdout
-5. **Manages the process** — uses a FIFO and traps SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket
+5. **Logs timestamped run markers** — emits `--- [YYYY-MM-DD HH:MM:SS] Claude run started ---` and `--- [YYYY-MM-DD HH:MM:SS] Claude run finished ---` to stderr, providing clear timing visibility in the dashboard logs
+6. **Manages the process** — uses a FIFO and traps SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket
 
 ### Process management
 
@@ -135,7 +138,7 @@ The pipeline uses a local SQLite database as its single source of state. It is a
 
 - **Ticket state** — current state (`queued`, `assessing`, `assessed`, `planning`, etc.), plus the assessment summary, plan summary, implementation summary, PR URL, questions, and user feedback for each ticket
 - **Process tracking** — the PID of running Claude processes, so the dashboard can interrupt them and recover from crashes (see Process management above)
-- **Streaming logs** — every line of stdout/stderr from pipeline scripts is stored per ticket, enabling the dashboard to show real-time logs and historical logs for archived tickets
+- **Streaming logs** — every line of stdout/stderr from pipeline scripts is stored per ticket, enabling the dashboard to show real-time logs and historical logs for archived tickets. JSON blocks in logs are automatically rendered as human-readable key-value text. Stage dividers and Claude run markers include timestamps for timing visibility
 - **Notifications** — a feed of pipeline events (assessment complete, PR created, errors) shown in the dashboard notification bell
 
 The database uses WAL mode for concurrent read/write access (the dashboard reads while scripts write logs). Migrations are handled inline — new columns are added on startup if they don't exist, so the schema evolves without manual migration steps.
@@ -144,7 +147,7 @@ The database uses WAL mode for concurrent read/write access (the dashboard reads
 
 Each pipeline stage constructs a detailed prompt that drives Claude Code's behavior. The prompts are built dynamically in the shell scripts, combining issue data, codebase context, and strict instructions.
 
-**Assessment prompt** (`assess-ticket.sh`): Claude runs *inside the cloned target repo* so it has full codebase access. The prompt instructs it to search the codebase to answer its own questions before flagging anything as unclear — e.g., if the issue mentions a database table, Claude should find and read the schema rather than asking about it. It evaluates against three criteria: clear acceptance criteria, bounded scope (single PR), and sufficient technical context. The output is structured JSON with a detailed summary referencing specific files and patterns found, concrete implementation steps, and explicit assumptions. If the issue references screenshots, they are downloaded and passed to Claude as image files for multimodal analysis.
+**Assessment prompt** (`assess-ticket.sh`): Claude runs *inside the cloned target repo* so it has full codebase access. The prompt instructs it to search the codebase to answer its own questions before flagging anything as unclear — e.g., if the issue mentions a database table, Claude should find and read the schema rather than asking about it. It evaluates against three criteria: clear acceptance criteria, bounded scope (single PR), and sufficient technical context. The output is structured JSON with a detailed summary referencing specific files and patterns found, concrete implementation steps, and explicit assumptions. If the issue references screenshots, they are downloaded (with GitHub authentication for private URLs) and passed to Claude as image files for multimodal analysis. Downloaded files are validated to be actual images — error pages or broken downloads are discarded.
 
 **Planning prompt** (`plan-ticket.sh`): Includes a hard stop rule — if *anything* is unclear, Claude must stop immediately and return a `needs_clarification` JSON instead of guessing. The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis. If the ticket is clear, Claude runs the `/opsx:ff` skill which generates structured OpenSpec artifacts (proposal, design, specs, task breakdown) in the worktree.
 
@@ -152,13 +155,15 @@ Each pipeline stage constructs a detailed prompt that drives Claude Code's behav
 
 The sandbox bypass prohibition is not repeated in individual scripts — it is centrally enforced by `claude-stream.sh` which prepends it to every prompt automatically.
 
+**Implementation retry loop ("Ralph loop")**: If Claude's implementation run produces no file changes (no git diff, no new files), the system automatically retries up to 3 attempts total. This handles cases where Claude blocks, fails silently, or encounters transient API errors. Each attempt is logged with its attempt number.
+
 **Verification loop**: After implementation, Claude runs `/opsx:verify` to review its own work. If it finds issues (detected by checking `git diff`), fixes are committed and verification runs again — up to 2 attempts. The prompt instructs it to fix *all* issues including minor and cosmetic ones, not leave them as suggestions.
 
 **What drives output quality**:
 
 - **Codebase context** — Claude runs inside the actual repo, not in isolation. It can read files, search patterns, and understand conventions before making decisions
 - **Assessment as input to planning** — the assessment summary (with file references, steps, and assumptions) is passed forward, so planning builds on verified understanding rather than re-reading the issue from scratch
-- **Structured JSON contracts** — each stage outputs well-defined JSON, making it parseable and recoverable. If output is malformed, `parseLastJson` extracts the last valid JSON block
+- **Structured JSON contracts** — each stage outputs well-defined JSON, making it parseable and recoverable. If output is malformed, `parseLastJson` extracts the last valid JSON block. Assessment results are validated for a correct `status` field — API error JSON or other unexpected responses are caught and the ticket is marked as blocked instead of falsely assessed
 - **Target repo CLAUDE.md** — the target repository's own `CLAUDE.md` (project instructions) is automatically picked up by Claude Code, providing project-specific conventions, architecture rules, and coding standards that guide all stages
 - **OpenSpec skills** — `/opsx:ff`, `/opsx:apply`, `/opsx:verify`, and `/opsx:archive` are Claude Code skills that enforce a structured artifact workflow (proposal → design → specs → tasks → implementation → verification → archive)
 - **GitHub issue feedback loop** — the pipeline posts its findings back to GitHub issues as comments at every stage: clarification questions (as checklists), assessment summaries, plan-ready notifications with PR links, and implementation completion notices. This keeps the issue as the single source of truth and allows team members to follow progress without accessing the dashboard

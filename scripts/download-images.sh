@@ -34,13 +34,25 @@ while IFS= read -r url; do
   esac
 
   DEST="$IMAGE_DIR/img-${INDEX}.${EXT}"
-  curl -sL --max-time 10 -o "$DEST" "$url" 2>/dev/null || {
+
+  # GitHub user-attachment URLs require authentication
+  GH_TOKEN="${GH_TOKEN:-$(gh auth token 2>/dev/null || true)}"
+  AUTH_HEADER=""
+  if [ -n "$GH_TOKEN" ] && echo "$url" | grep -q "github"; then
+    AUTH_HEADER="Authorization: token $GH_TOKEN"
+  fi
+
+  curl -sL --max-time 10 ${AUTH_HEADER:+-H "$AUTH_HEADER"} -o "$DEST" "$url" 2>/dev/null || {
     rm -f "$DEST"
     continue
   }
 
-  # Verify it's actually an image (check file has content)
+  # Verify it's actually an image (not an error page or empty file)
   if [ ! -s "$DEST" ]; then
+    rm -f "$DEST"
+  elif file "$DEST" | grep -qiE 'image|bitmap|PNG|JPEG|GIF|WebP'; then
+    : # valid image
+  else
     rm -f "$DEST"
   fi
 done <<< "$URLS"

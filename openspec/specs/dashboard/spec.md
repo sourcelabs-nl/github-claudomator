@@ -168,14 +168,6 @@ The dashboard SHALL display a collapsible log panel directly below each ticket t
 - **WHEN** a ticket is in an active state (planning, implementing, assessing)
 - **THEN** the log panel shows a "live" indicator
 
-#### Scenario: stderr is visually distinct
-- **WHEN** the log contains stderr output
-- **THEN** stderr lines are displayed in a different color (yellow)
-
-#### Scenario: Hook events visually distinct
-- **WHEN** the log contains hook events
-- **THEN** hook lines are displayed in cyan
-
 #### Scenario: Log panel has fixed height
 - **WHEN** the log panel is expanded
 - **THEN** it has a fixed height with internal scrolling, without causing the page to scroll
@@ -187,31 +179,47 @@ The dashboard SHALL display a collapsible log panel directly below each ticket t
 ### Requirement: Formatted log output
 The log panel SHALL format log content for readability instead of displaying raw text. JSON blocks SHALL be detected, parsed, and pretty-printed with indentation. Stage dividers and cost/duration metadata SHALL be visually styled.
 
-#### Scenario: JSON blocks are pretty-printed
+#### Scenario: JSON blocks are rendered as human-readable text
 - **WHEN** log output contains a JSON object or array (starting with `{` or `[`)
-- **THEN** the JSON is parsed and displayed with 2-space indentation
-- **AND** it is visually distinguished with a left blue border accent and blue text color
+- **THEN** the JSON is parsed and rendered as human-readable key-value text (keys title-cased, nested objects flattened with `>` separators)
+- **AND** it is visually distinguished with a left gray border accent
+
+#### Scenario: Inline JSON is extracted and formatted
+- **WHEN** a log line contains a text prefix followed by a JSON object (e.g. `API Error: 400 {"type":"error",...}`)
+- **THEN** the prefix is rendered as plain text and the JSON portion is extracted, parsed, and rendered as human-readable text
 
 #### Scenario: Multi-line JSON is handled correctly
 - **WHEN** a JSON object spans multiple lines (e.g. arrays with line breaks between elements)
 - **THEN** the formatter accumulates lines by tracking brace/bracket depth until the block is complete
-- **AND** the complete block is parsed and pretty-printed as a single unit
+- **AND** the complete block is parsed and rendered as human-readable text
 
 #### Scenario: Invalid JSON-like text falls back to plain text
 - **WHEN** accumulated lines starting with `{` or `[` do not form valid JSON
 - **THEN** the lines are rendered as plain text without formatting errors
 
-#### Scenario: Stage dividers are styled
-- **WHEN** log output contains a stage divider line (e.g. `--- Planning ---`, `--- Re-assessment ---`)
+#### Scenario: Timestamped dividers are styled
+- **WHEN** log output contains a timestamped divider line (e.g. `--- [2026-03-14 12:55:00] Re-assessment ---`, `--- [2026-03-14 12:55:00] Claude run started ---`)
+- **THEN** it is rendered in cyan bold text at a slightly larger font size
+
+#### Scenario: Legacy stage dividers are styled
+- **WHEN** log output contains a legacy stage divider line without timestamp (e.g. `--- Planning ---`)
 - **THEN** it is rendered in purple bold text at a slightly larger font size
 
 #### Scenario: Cost/duration metadata is styled
 - **WHEN** log output contains a cost line (e.g. `[Cost: $0.12, Duration: 3400ms]`)
 - **THEN** it is rendered in green with medium font weight
 
+#### Scenario: Stderr uses default text color
+- **WHEN** the log contains stderr output
+- **THEN** stderr lines are displayed in the default text color (white in dark mode)
+
+#### Scenario: Hook events visually distinct
+- **WHEN** the log contains hook events
+- **THEN** hook lines are displayed in cyan
+
 #### Scenario: Regular text is unaffected
 - **WHEN** log output contains plain text lines (progress messages, file paths, etc.)
-- **THEN** they are rendered as-is with the standard stream-based coloring (yellow for stderr, cyan for hooks)
+- **THEN** they are rendered as-is in the default text color
 
 ### Requirement: Ticket list sorted by actionable state
 The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, pr_created, blocked, rejected, archived). Within the same state, newer tickets appear first.
@@ -382,8 +390,40 @@ The detail panel on the right side SHALL have a close button (×) that dismisses
 - **WHEN** the user clicks the × button on the detail panel
 - **THEN** the panel is dismissed and the ticket list returns to full width
 
+### Requirement: Maximize ticket from list
+The dashboard SHALL provide a maximize button (expand arrows icon) on each ticket card in the list. Maximizing a ticket replaces the ticket list with a full-width view of that ticket card, including its actions, status line, and log panel (auto-expanded with full viewport height). The sidebar detail panel is hidden while a ticket is maximized.
+
+#### Scenario: User maximizes a ticket
+- **WHEN** the user clicks the maximize button on a ticket card
+- **THEN** the ticket list is hidden and the ticket card is shown full-width
+- **AND** the log panel is automatically expanded with increased height
+
+#### Scenario: User minimizes a maximized ticket
+- **WHEN** the user clicks the minimize button (collapse arrows icon) on a maximized ticket
+- **THEN** the normal ticket list view is restored
+
+### Requirement: Filter tickets by status
+The dashboard SHALL provide a popover filter (using Radix UI Popover) next to the project header that allows the user to show/hide tickets by state. Each state is listed with a colored dot, label, and checkmark for visible states. The filter selection is persisted to localStorage. Dismissed and archived tickets are hidden by default.
+
+#### Scenario: User opens filter popover
+- **WHEN** the user clicks the "Filter" button
+- **THEN** a popover opens listing all ticket states with toggles
+
+#### Scenario: User hides a status
+- **WHEN** the user clicks a status in the filter popover
+- **THEN** tickets with that status are hidden from the list
+- **AND** the selection is saved to localStorage
+
+#### Scenario: Filter persists across reloads
+- **WHEN** the user reloads the page
+- **THEN** the previously selected filter is applied
+
+#### Scenario: Default filter
+- **WHEN** the user visits the dashboard for the first time
+- **THEN** dismissed and archived tickets are hidden by default
+
 ### Requirement: Display ticket title and description in detail panel
-The detail panel SHALL show the ticket title inline at the top of the content area. Below the title, the description (GitHub issue body) is shown in a collapsible "Description" section (open by default) rendered as markdown with constrained heading sizes. When a PR URL exists, it is shown between the title and description with a status badge ("Planned" in purple or "Implemented" in emerald) and a bold gray link.
+The detail panel SHALL show the ticket title inline at the top of the content area. Below the title, the description (GitHub issue body) is shown in a collapsible "Description" section (open by default) rendered as markdown with constrained heading sizes. When a PR URL exists, it is shown between the title and description with a status badge ("Planned" in purple or "Implemented" in emerald) and a bold gray link. The "Implemented" badge is determined by the ticket state (`pr_created` or `archived`), not by the presence of an implementation summary.
 
 #### Scenario: Ticket with description
 - **WHEN** the user selects a ticket that has a description
@@ -395,7 +435,7 @@ The detail panel SHALL show the ticket title inline at the top of the content ar
 
 #### Scenario: Ticket with PR URL
 - **WHEN** a ticket has a PR URL
-- **THEN** a badge ("Implemented" if implementation summary exists, otherwise "Planned") is shown alongside the PR link
+- **THEN** a badge is shown: "Implemented" if the ticket state is `pr_created` or `archived`, otherwise "Planned"
 
 ### Requirement: Surface project board move failures
 The dashboard SHALL surface failures when moving tickets on the GitHub Project board as notifications, rather than silently logging to console.

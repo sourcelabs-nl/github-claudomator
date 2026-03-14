@@ -216,5 +216,6 @@ export function clearTicketLogs(ticketId: number): void {
 }
 
 export function appendStageDivider(ticketId: number, stage: string): void {
-  appendTicketLog(ticketId, "stderr", `\n--- ${stage} ---\n\n`);
+  const now = new Date().toISOString().replace("T", " ").slice(0, 19);
+  appendTicketLog(ticketId, "stderr", `\n--- [${now}] ${stage} ---\n\n`);
 }
