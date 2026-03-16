@@ -32,7 +32,7 @@ At any point a ticket can move to `needs_clarification` (with questions posted a
 | **Implement** | Approve a plan and trigger implementation |
 | **Provide Feedback** | Add context before re-assessing |
 | **Retry** | Retry the last failed stage (auto-detected) |
-| **Restart** | Reset a ticket and delete its worktree |
+| **Restart** | Full reset — closes PR, deletes branch, clears state, and re-queues for assessment |
 | **Interrupt** | Kill a running pipeline process |
 | **Sync with GitHub** | Pull latest issue title and description from GitHub |
 | **Dismiss** | Clean up worktree and mark ticket as dismissed |
@@ -131,7 +131,7 @@ Each ticket being planned/implemented gets its own **git worktree** branched fro
 
 - Multiple tickets can be worked on in parallel without conflicts
 - Each ticket's changes are isolated until merged
-- Restarting a ticket cleans up its worktree and branch
+- Restarting a ticket closes the PR, deletes the remote branch, cleans up the worktree and local branch, clears all state, and re-queues for assessment
 
 **Why manual worktrees instead of Claude Code's built-in `--worktree` isolation?**
 

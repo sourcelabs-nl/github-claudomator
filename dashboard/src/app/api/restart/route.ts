@@ -22,25 +22,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Cleanup failed: ${result.stderr}` }, { status: 500 });
   }
 
-  // Parse script output for warnings
-  let warning: string | undefined;
-  try {
-    const parsed = JSON.parse(result.stdout.trim());
-    warning = parsed.warning;
-  } catch (err) { console.error(`Failed to parse restart script output for #${ticket.issue_number}:`, err); }
-
-  // Reset ticket to assessed state
-  updateTicketState(ticket.id, "assessed", {
+  // Reset ticket to queued — clear all state so next scan re-assesses from scratch
+  updateTicketState(ticket.id, "queued", {
     pr_url: "",
     questions: "",
     feedback: "",
+    assessment_summary: "",
+    plan_summary: "",
+    implementation_summary: "",
+    assessment_comment_id: 0,
+    clarification_comment_id: 0,
   });
   clearTicketLogs(ticket.id);
 
-  const message = warning
-    ? `Restarted #${ticket.issue_number} — ${warning}`
-    : `Restarted #${ticket.issue_number} — cleaned up worktree and branch`;
-  addNotification(ticket.id, "assessed", message);
+  addNotification(ticket.id, "queued", `Restarted #${ticket.issue_number} — cleaned up worktree, branch, and PR`);
 
-  return NextResponse.json({ ok: true, warning });
+  return NextResponse.json({ ok: true });
 }

@@ -1153,19 +1153,13 @@ export default function Home() {
   }
 
   async function handleRestart(id: number) {
-    if (!confirm("Restart this ticket? This will delete the local worktree and branch.")) return;
+    if (!confirm("Restart this ticket? This will close the PR, delete the branch, and re-assess from scratch.")) return;
     setActionInProgress({ id, action: "restart" });
-    const res = await fetch("/api/restart", {
+    await fetch("/api/restart", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id }),
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.warning) {
-        alert(data.warning);
-      }
-    }
     await fetchData();
     setActionInProgress(null);
   }

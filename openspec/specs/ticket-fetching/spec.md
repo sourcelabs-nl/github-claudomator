@@ -28,6 +28,10 @@ The system SHALL add fetched tickets to the database in `queued` state, storing 
 - **WHEN** a ticket already exists in the database
 - **THEN** its title and description are updated with the latest data from GitHub
 
+#### Scenario: Queued tickets re-assessed on scan
+- **WHEN** an existing ticket is in `queued` state (e.g. after a restart)
+- **THEN** it is picked up for automatic assessment alongside newly imported tickets
+
 ### Requirement: Fetch single issue
 The system SHALL provide a `fetchIssue` function that fetches a single issue by number from GitHub, independent of the project board. This is used for re-assessment, planning start, and sync operations to ensure the latest issue data is passed to Claude.
 

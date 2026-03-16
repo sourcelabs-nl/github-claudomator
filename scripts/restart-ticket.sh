@@ -26,19 +26,23 @@ if [ -d "$WORK_DIR" ]; then
   git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
 fi
 
-# Check if remote branch exists and warn
-REMOTE_BRANCH_EXISTS=""
+# Close existing PR and delete remote branch
 if [ -n "$REPO" ] && [ -d "$WORK_DIR" ]; then
   cd "$WORK_DIR"
   git fetch origin 2>&1 >&2 || true
+
+  # Close the PR if one exists for this branch
+  if gh pr view "$BRANCH_NAME" --repo "$REPO" >/dev/null 2>&1; then
+    echo "Closing existing PR for ${BRANCH_NAME}..." >&2
+    gh pr close "$BRANCH_NAME" --repo "$REPO" 2>&1 >&2 || true
+  fi
+
+  # Delete the remote branch
   if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
-    REMOTE_BRANCH_EXISTS="true"
+    echo "Deleting remote branch ${BRANCH_NAME}..." >&2
+    git push origin --delete "$BRANCH_NAME" 2>&1 >&2 || true
   fi
 fi
 
 echo "Cleanup complete for issue #${ISSUE_NUMBER}" >&2
-if [ "$REMOTE_BRANCH_EXISTS" = "true" ]; then
-  jq -n --arg branch "$BRANCH_NAME" '{"status": "success", "warning": ("Remote branch still exists: " + $branch + ". Delete it manually on GitHub before restarting planning.")}'
-else
-  jq -n '{"status": "success"}'
-fi
+jq -n '{"status": "success"}'

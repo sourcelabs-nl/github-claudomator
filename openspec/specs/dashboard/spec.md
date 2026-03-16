@@ -382,21 +382,18 @@ The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `i
 - **THEN** the ticket state is reset to `implementing` and the implementation pipeline runs again
 
 ### Requirement: Restart tickets
-The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, `implemented`, or `rejected` state. Restarting cleans up the local worktree and branch, and resets the ticket to `assessed` state so planning can start fresh. The user MUST confirm before restarting.
+The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, `implemented`, or `rejected` state. Restarting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before restarting.
 
 #### Scenario: User restarts a ticket
 - **WHEN** the user clicks "Restart" and confirms
-- **THEN** the local worktree and branch are deleted
-- **AND** the ticket state is reset to `assessed`
+- **THEN** the PR is closed, the remote and local branch are deleted, the worktree is removed
+- **AND** all ticket state is cleared (summaries, comment IDs, PR URL, questions, feedback)
 - **AND** logs are cleared
+- **AND** the ticket state is reset to `queued`
 
-#### Scenario: Remote branch warning on restart
-- **WHEN** the remote branch still exists after restart cleanup
-- **THEN** the user is warned to delete the remote branch manually on GitHub
-
-#### Scenario: Remote branch never deleted automatically
-- **WHEN** a ticket is restarted
-- **THEN** the system MUST NOT delete the remote branch — this is always a manual user action
+#### Scenario: Re-assessment after restart
+- **WHEN** the next scan runs after a restart
+- **THEN** the `queued` ticket is picked up for automatic re-assessment
 
 ### Requirement: Closable detail panel
 The detail panel on the right side SHALL have a close button (×) that dismisses it and returns to a full-width ticket list.

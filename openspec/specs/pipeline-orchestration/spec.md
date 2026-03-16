@@ -206,9 +206,10 @@ The verification step SHALL instruct Claude Code to fix ALL issues found, includ
 ### Requirement: Destructive actions require user consent
 Any destructive or non-reversible action MUST require explicit user consent before proceeding. This includes deleting remote branches, closing PRs, force-pushing, and dropping data. The system SHALL never perform these actions automatically.
 
-#### Scenario: Remote branch not auto-deleted
+#### Scenario: Full cleanup on restart
 - **WHEN** a ticket is restarted
-- **THEN** the remote branch is NOT deleted — the user is warned to delete it manually
+- **THEN** the PR is closed, the remote branch is deleted, the worktree and local branch are removed, all ticket state (summaries, comment IDs, logs) is cleared, and the ticket is set to `queued` for re-assessment
+- **NOTE** the user clicks "Restart" in the dashboard, which serves as explicit consent for these destructive actions
 
 ### Requirement: Rebase worktree onto main before planning and implementation
 Both the planning and implementation scripts SHALL rebase the worktree onto `origin/main` (via the shared `sync_with_main` helper in `common.sh`) before starting Claude Code. This ensures assessments, plans, and implementations are always based on the latest codebase, preventing stale code from causing incorrect results.

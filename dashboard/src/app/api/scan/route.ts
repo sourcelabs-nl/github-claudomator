@@ -42,28 +42,34 @@ export async function POST() {
   }
 
   const results = [];
-  const newTickets: { ticket: { id: number; issue_number: number }; issue: typeof issues[0] }[] = [];
+  const ticketsToAssess: { ticket: { id: number; issue_number: number }; issue: typeof issues[0] }[] = [];
 
   for (const issue of issues) {
     const db = getDb();
     const existing = db
       .prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?")
-      .get(issue.number, repo) as { id: number } | undefined;
+      .get(issue.number, repo) as { id: number; issue_number: number; state: string } | undefined;
 
     if (existing) {
       updateTicketInfo(existing.id, issue.title, issue.body);
-      results.push({ issue: issue.number, updated: true });
+      // Pick up queued tickets for assessment (e.g. after restart)
+      if (existing.state === "queued") {
+        ticketsToAssess.push({ ticket: { id: existing.id, issue_number: existing.issue_number }, issue });
+        results.push({ issue: issue.number, state: "queued" });
+      } else {
+        results.push({ issue: issue.number, updated: true });
+      }
       continue;
     }
 
     const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body);
     addNotification(ticket.id, "queued", `Imported ticket #${issue.number}: ${issue.title}`);
     results.push({ issue: issue.number, state: "queued" });
-    newTickets.push({ ticket, issue });
+    ticketsToAssess.push({ ticket, issue });
   }
 
-  // Auto-assess new tickets sequentially (runs in background after response)
-  assessTickets(newTickets, repo);
+  // Auto-assess queued tickets sequentially (runs in background after response)
+  assessTickets(ticketsToAssess, repo);
 
   return NextResponse.json({ tickets: results });
 }
