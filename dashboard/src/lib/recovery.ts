@@ -76,11 +76,11 @@ function recoverFromResult(ticket: Ticket, result: Record<string, unknown>): voi
 
 function recoverImplementing(ticket: Ticket, result: Record<string, unknown>): void {
   if (result.status === "success" && result.pr_url) {
-    updateTicketState(ticket.id, "pr_created", {
+    updateTicketState(ticket.id, "implemented", {
       pr_url: result.pr_url as string,
       implementation_summary: (result.summary as string) ?? "",
     });
-    addNotification(ticket.id, "pr_created", `Recovered: PR created for #${ticket.issue_number}: ${result.pr_url}`);
+    addNotification(ticket.id, "implemented", `Recovered: PR created for #${ticket.issue_number}: ${result.pr_url}`);
   } else {
     updateTicketState(ticket.id, "blocked", {
       questions: (result.error as string) ?? "Implementation failed (recovered from stuck state)",

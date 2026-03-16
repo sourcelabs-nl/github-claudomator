@@ -52,7 +52,7 @@ The dashboard SHALL provide a visible icon button in the header to toggle betwee
 - **THEN** dark mode is active
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, pr_created, blocked, rejected, dismissed, archived) and relevant details.
+The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, implemented, blocked, rejected, dismissed, archived) and relevant details.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
@@ -222,7 +222,7 @@ The log panel SHALL format log content for readability instead of displaying raw
 - **THEN** they are rendered as-is in the default text color
 
 ### Requirement: Ticket list sorted by actionable state
-The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, pr_created, blocked, rejected, archived). Within the same state, newer tickets appear first.
+The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, implemented, blocked, rejected, archived). Within the same state, newer tickets appear first.
 
 #### Scenario: Assessed tickets at top
 - **WHEN** the dashboard displays tickets
@@ -259,7 +259,7 @@ The dashboard SHALL store and display the plan summary for tickets in `plan_read
 - **THEN** the detail panel shows a collapsible "Plan Summary" section with the summary rendered as markdown with constrained heading sizes
 
 ### Requirement: Display implementation summary
-The dashboard SHALL store and display the implementation summary (Claude's output) for tickets in `pr_created` state and beyond.
+The dashboard SHALL store and display the implementation summary (Claude's output) for tickets in `implemented` state and beyond.
 
 #### Scenario: Implementation summary shown
 - **WHEN** a ticket has a non-empty implementation summary
@@ -317,10 +317,10 @@ The project SHALL configure a `PostToolUse` HTTP hook in `.claude/settings.json`
 - **THEN** `.claude/settings.json` contains a `PostToolUse` HTTP hook targeting `http://localhost:3000/api/hooks` with a 5-second timeout
 
 ### Requirement: Archive completed tickets
-The dashboard SHALL provide an "Archive" button for tickets in `pr_created` state. Archiving cleans up any local worktree and branch, then moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
+The dashboard SHALL provide an "Archive" button for tickets in `implemented` state. Archiving cleans up any local worktree and branch, then moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
 
 #### Scenario: User archives a completed ticket
-- **WHEN** the user clicks "Archive" on a ticket in `pr_created` state
+- **WHEN** the user clicks "Archive" on a ticket in `implemented` state
 - **THEN** the local worktree and branch are cleaned up
 - **AND** the ticket state is updated to `archived`
 - **AND** a notification is created
@@ -359,15 +359,30 @@ The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. The
 - **WHEN** a blocked ticket has a plan summary but no PR URL → retry triggers planning
 - **WHEN** a blocked ticket has neither → retry triggers assessment
 
+### Requirement: Provide feedback on implemented tickets
+The dashboard SHALL provide a "Provide Feedback" option (via menu and primary action) for tickets in `implemented` state. Feedback is submitted as instructions to the re-implementation pipeline, allowing the user to describe what needs to change without a full restart or re-assessment.
+
+#### Scenario: User provides feedback on implementation
+- **WHEN** the user clicks "Provide Feedback" on a ticket in `implemented` state
+- **THEN** a feedback dialog opens with "Feedback on Implementation" heading and placeholder text "What needs to change in the implementation..."
+- **AND** on submission, the feedback is passed as instructions to the retry/re-implement pipeline
+
+### Requirement: Re-assess implemented tickets
+The dashboard SHALL provide a "Re-assess" option (via menu) for tickets in `implemented` state. This re-runs the assessment from scratch, useful when the ticket requirements have changed significantly.
+
+#### Scenario: User re-assesses an implemented ticket
+- **WHEN** the user clicks "Re-assess" on a ticket in `implemented` state
+- **THEN** the ticket is re-assessed using the latest issue data from GitHub
+
 ### Requirement: Re-implement completed tickets
-The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `pr_created` state. This re-triggers the implementation pipeline without requiring a full restart.
+The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `implemented` state. This re-triggers the implementation pipeline without requiring a full restart.
 
 #### Scenario: User re-implements a completed ticket
-- **WHEN** the user clicks "Re-implement" on a ticket in `pr_created` state
+- **WHEN** the user clicks "Re-implement" on a ticket in `implemented` state
 - **THEN** the ticket state is reset to `implementing` and the implementation pipeline runs again
 
 ### Requirement: Restart tickets
-The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, or `pr_created` state. Restarting cleans up the local worktree and branch, and resets the ticket to `assessed` state so planning can start fresh. The user MUST confirm before restarting.
+The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, `implemented`, or `rejected` state. Restarting cleans up the local worktree and branch, and resets the ticket to `assessed` state so planning can start fresh. The user MUST confirm before restarting.
 
 #### Scenario: User restarts a ticket
 - **WHEN** the user clicks "Restart" and confirms
@@ -423,7 +438,7 @@ The dashboard SHALL provide a popover filter (using Radix UI Popover) next to th
 - **THEN** dismissed and archived tickets are hidden by default
 
 ### Requirement: Display ticket title and description in detail panel
-The detail panel SHALL show the ticket title inline at the top of the content area. Below the title, the description (GitHub issue body) is shown in a collapsible "Description" section (open by default) rendered as markdown with constrained heading sizes. When a PR URL exists, it is shown between the title and description with a status badge ("Planned" in purple or "Implemented" in emerald) and a bold gray link. The "Implemented" badge is determined by the ticket state (`pr_created` or `archived`), not by the presence of an implementation summary.
+The detail panel SHALL show the ticket title inline at the top of the content area. Below the title, the description (GitHub issue body) is shown in a collapsible "Description" section (open by default) rendered as markdown with constrained heading sizes. When a PR URL exists, it is shown between the title and description with a status badge ("Planned" in purple or "Implemented" in emerald) and a bold gray link. The "Implemented" badge is determined by the ticket state (`implemented` or `archived`), not by the presence of an implementation summary.
 
 #### Scenario: Ticket with description
 - **WHEN** the user selects a ticket that has a description
@@ -435,7 +450,7 @@ The detail panel SHALL show the ticket title inline at the top of the content ar
 
 #### Scenario: Ticket with PR URL
 - **WHEN** a ticket has a PR URL
-- **THEN** a badge is shown: "Implemented" if the ticket state is `pr_created` or `archived`, otherwise "Planned"
+- **THEN** a badge is shown: "Implemented" if the ticket state is `implemented` or `archived`, otherwise "Planned"
 
 ### Requirement: Surface project board move failures
 The dashboard SHALL surface failures when moving tickets on the GitHub Project board as notifications, rather than silently logging to console.

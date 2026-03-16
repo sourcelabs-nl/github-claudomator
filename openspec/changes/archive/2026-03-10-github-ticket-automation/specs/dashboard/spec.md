@@ -44,7 +44,7 @@ The dashboard SHALL provide a visible icon button in the header to toggle betwee
 - **THEN** dark mode is active
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, pr_created, blocked, rejected) and relevant details.
+The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, implemented, blocked, rejected) and relevant details.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
@@ -123,7 +123,7 @@ The dashboard SHALL display a collapsible log panel directly below each ticket t
 - **THEN** the log panel is expanded by default
 
 #### Scenario: Log panel starts collapsed for completed tickets
-- **WHEN** a ticket is in a non-active state (pr_created, blocked, etc.) but has logs
+- **WHEN** a ticket is in a non-active state (implemented, blocked, etc.) but has logs
 - **THEN** the log panel is collapsed by default
 
 #### Scenario: Log panel is collapsible
@@ -151,7 +151,7 @@ The dashboard SHALL display a collapsible log panel directly below each ticket t
 - **THEN** the log container scrolls internally to show the latest output without scrolling the page
 
 ### Requirement: Ticket list sorted by actionable state
-The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, pr_created, blocked, rejected). Within the same state, newer tickets appear first.
+The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, implemented, blocked, rejected). Within the same state, newer tickets appear first.
 
 #### Scenario: Assessed tickets at top
 - **WHEN** the dashboard displays tickets
@@ -174,10 +174,10 @@ The ticket's issue number SHALL be a clickable link that opens the GitHub issue 
 - **THEN** the GitHub issue page opens in a new browser tab
 
 ### Requirement: Display implementation summary
-The dashboard SHALL store and display the implementation summary (Claude's output) for tickets in `pr_created` state.
+The dashboard SHALL store and display the implementation summary (Claude's output) for tickets in `implemented` state.
 
 #### Scenario: Implementation summary shown
-- **WHEN** a ticket reaches `pr_created` state
+- **WHEN** a ticket reaches `implemented` state
 - **THEN** the detail panel shows an "Implementation Summary" section with Claude's output from the implementation run
 
 ### Requirement: Structured tool-use observability via HTTP hooks
@@ -223,10 +223,10 @@ The project SHALL configure a `PostToolUse` HTTP hook in `.claude/settings.json`
 - **THEN** `.claude/settings.json` contains a `PostToolUse` HTTP hook targeting `http://localhost:3000/api/hooks` with a 5-second timeout
 
 ### Requirement: Archive completed tickets
-The dashboard SHALL provide an "Archive" button for tickets in `pr_created` state. Archiving moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
+The dashboard SHALL provide an "Archive" button for tickets in `implemented` state. Archiving moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
 
 #### Scenario: User archives a completed ticket
-- **WHEN** the user clicks "Archive" on a ticket in `pr_created` state
+- **WHEN** the user clicks "Archive" on a ticket in `implemented` state
 - **THEN** the ticket state is updated to `archived`
 - **AND** a notification is created
 
@@ -242,14 +242,14 @@ The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. Ret
 - **THEN** the ticket state is reset to `implementing`, logs are cleared, and the implementation pipeline runs again
 
 ### Requirement: Re-implement completed tickets
-The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `pr_created` state. This re-triggers the implementation pipeline without requiring a full restart.
+The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `implemented` state. This re-triggers the implementation pipeline without requiring a full restart.
 
 #### Scenario: User re-implements a completed ticket
-- **WHEN** the user clicks "Re-implement" on a ticket in `pr_created` state
+- **WHEN** the user clicks "Re-implement" on a ticket in `implemented` state
 - **THEN** the ticket state is reset to `implementing` and the implementation pipeline runs again
 
 ### Requirement: Restart tickets
-The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, or `pr_created` state. Restarting cleans up the local worktree and branch, and resets the ticket to `assessed` state so planning can start fresh. The user MUST confirm before restarting.
+The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, or `implemented` state. Restarting cleans up the local worktree and branch, and resets the ticket to `assessed` state so planning can start fresh. The user MUST confirm before restarting.
 
 #### Scenario: User restarts a ticket
 - **WHEN** the user clicks "Restart" and confirms

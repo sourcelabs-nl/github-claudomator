@@ -18,7 +18,7 @@ Each ticket gets its own git worktree for isolation. The dashboard shows real-ti
 ### Ticket States
 
 ```
-queued → assessing → assessed → planning → plan_ready → approved → implementing → pr_created → archived
+queued → assessing → assessed → planning → plan_ready → approved → implementing → implemented → archived
 ```
 
 At any point a ticket can move to `needs_clarification` (with questions posted as GitHub comments), `blocked` (with error details), or `dismissed`. Blocked tickets can be retried — the retry action automatically detects which stage to resume (assess, plan, or implement). Dismissed tickets are cleaned up (worktree and branch removed) and hidden from the active workflow.

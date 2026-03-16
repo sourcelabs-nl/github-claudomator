@@ -54,13 +54,18 @@ The system SHALL extract image URLs from the issue body (markdown image syntax a
 - **WHEN** images are downloaded for planning
 - **THEN** they are stored in a temp directory outside the worktree and cleaned up after Claude finishes
 
-### Requirement: Create draft PR with plan artifacts
-The system SHALL commit the OpenSpec artifacts, push the branch, and create a draft PR on GitHub. The PR body SHALL explain how to review the plan by pointing to the proposal, design, tasks, and specs files.
+### Requirement: Create or reuse draft PR with plan artifacts
+The system SHALL commit the OpenSpec artifacts, push the branch, and create a draft PR on GitHub — or reuse an existing PR if one already exists for the branch (e.g. after re-assessment and re-planning). The PR body SHALL explain how to review the plan by pointing to the proposal, design, tasks, and specs files.
 
 #### Scenario: Draft PR created
-- **WHEN** planning completes successfully
+- **WHEN** planning completes successfully and no PR exists for the branch
 - **THEN** a draft PR is created with the OpenSpec artifacts visible in the diff
 - **AND** the PR body explains which files to review
+
+#### Scenario: Existing PR reused
+- **WHEN** planning completes successfully and a PR already exists for the branch
+- **THEN** the existing PR URL is reused instead of attempting to create a new one
+- **AND** the new commits are visible in the existing PR
 
 ### Requirement: Post plan notification to GitHub issue
 The system SHALL post a comment on the GitHub issue with a link to the draft PR when planning completes.

@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  const allowedStates = ["blocked", "implementing", "pr_created"];
+  const allowedStates = ["blocked", "implementing", "implemented"];
   if (!allowedStates.includes(ticket.state)) {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
   }
@@ -191,8 +191,8 @@ async function retryImplement(
     }
 
     if (impl.status === "success" && impl.pr_url) {
-      updateTicketState(ticket.id, "pr_created", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
-      addNotification(ticket.id, "pr_created", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
+      updateTicketState(ticket.id, "implemented", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
+      addNotification(ticket.id, "implemented", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
     } else {
       updateTicketState(ticket.id, "blocked", { questions: impl.error ?? "Unknown error" });
       addNotification(ticket.id, "blocked", `Implementation retry blocked for #${ticket.issue_number}`);

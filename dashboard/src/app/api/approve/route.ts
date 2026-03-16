@@ -55,8 +55,8 @@ export async function POST(req: NextRequest) {
     }
 
     if (impl.status === "success" && impl.pr_url) {
-      updateTicketState(ticket.id, "pr_created", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
-      addNotification(ticket.id, "pr_created", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
+      updateTicketState(ticket.id, "implemented", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
+      addNotification(ticket.id, "implemented", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
       try {
         postIssueComment(config.target.repo, ticket.issue_number, `Automation: Implementation complete. PR is ready for review: ${impl.pr_url}`);
       } catch (err) { console.error(`Failed to post implementation comment for #${ticket.issue_number}:`, err); }

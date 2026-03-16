@@ -27,7 +27,7 @@
 
 - [x] 4.1 Create the main dashboard page showing ticket list with state badges, grouped or sorted by state
 - [x] 4.2 Add "Scan for Tickets" button that calls `POST /api/scan` and refreshes the ticket list
-- [x] 4.3 Add ticket detail panel showing plan summary (for `plan_ready`), questions (for `needs_clarification`), PR link (for `pr_created`)
+- [x] 4.3 Add ticket detail panel showing plan summary (for `plan_ready`), questions (for `needs_clarification`), PR link (for `implemented`)
 - [x] 4.4 Add "Approve" and "Reject" buttons for tickets in `plan_ready` state
 - [x] 4.5 Add "Re-assess" button for tickets in `needs_clarification` state
 - [x] 4.6 Add notification feed showing recent pipeline events with ticket number, event type, and timestamp

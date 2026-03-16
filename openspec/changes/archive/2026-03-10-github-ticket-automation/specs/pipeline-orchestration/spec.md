@@ -88,7 +88,7 @@ The system SHALL maintain a SQLite database with:
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, pr_created, blocked, rejected, archived.
+Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, implemented, blocked, rejected, archived.
 
 #### Scenario: Ticket record created on import
 - **WHEN** a new ticket is imported
@@ -186,7 +186,7 @@ The system SHALL automatically detect and recover tickets stuck in active states
 #### Scenario: Server restarts during implementation
 - **WHEN** the server restarts while a ticket is in `implementing` state
 - **AND** the script had completed (JSON result in logs, no log activity for >2 minutes)
-- **THEN** the system parses the JSON result from the ticket logs and transitions the ticket to the correct state (`pr_created` or `blocked`)
+- **THEN** the system parses the JSON result from the ticket logs and transitions the ticket to the correct state (`implemented` or `blocked`)
 
 #### Scenario: Server restarts during planning
 - **WHEN** the server restarts while a ticket is in `planning` state

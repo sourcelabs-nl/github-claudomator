@@ -51,7 +51,7 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
   plan_ready: { label: "Plan Ready", color: "bg-green-600" },
   approved: { label: "Approved", color: "bg-green-700" },
   implementing: { label: "Implementing", color: "bg-indigo-600" },
-  pr_created: { label: "Implemented", color: "bg-emerald-600" },
+  implemented: { label: "Implemented", color: "bg-emerald-600" },
   blocked: { label: "Blocked", color: "bg-red-600" },
   rejected: { label: "Rejected", color: "bg-gray-600" },
   dismissed: { label: "Dismissed", color: "bg-gray-400" },
@@ -70,7 +70,7 @@ const STATE_SORT_ORDER: Record<string, number> = {
   implementing: 5,
   queued: 6,
   approved: 7,
-  pr_created: 8,
+  implemented: 8,
   blocked: 9,
   rejected: 10,
   dismissed: 11,
@@ -87,7 +87,7 @@ function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "planning") return "Claude is generating OpenSpec plan artifacts\u2026";
   if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
   if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
-  if (ticket.state === "pr_created") return "Implementation complete. Review the PR and merge or archive.";
+  if (ticket.state === "implemented") return "Implementation complete. Review the PR and merge or archive.";
   if (ticket.state === "blocked") return "Something went wrong. Click Retry to try again or Restart to reset.";
   return null;
 }
@@ -782,11 +782,15 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
             </div>
           ) : (
             <div className="space-y-2">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Guidance</span>
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                {ticket.state === "implemented" ? "Feedback on Implementation" : "Guidance"}
+              </span>
               <textarea
                 value={guidance}
                 onChange={(e) => setGuidance(e.target.value)}
-                placeholder="Provide context or direction for the re-assessment..."
+                placeholder={ticket.state === "implemented"
+                  ? "What needs to change in the implementation..."
+                  : "Provide context or direction for the re-assessment..."}
                 rows={4}
                 autoFocus
                 className="w-full px-3 py-2 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-y"
@@ -828,7 +832,9 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
                 disabled={(hasQuestions ? !allQuestionsAnswered : !guidance.trim()) || disabled}
                 className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
               >
-                {disabled ? "Re-assessing..." : "Submit & Re-assess"}
+                {disabled
+                  ? (ticket.state === "implemented" ? "Re-implementing..." : "Re-assessing...")
+                  : (ticket.state === "implemented" ? "Submit & Re-implement" : "Submit & Re-assess")}
               </button>
             )}
           </div>
@@ -852,13 +858,15 @@ export default function Home() {
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
   const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
-  const [hiddenStates, setHiddenStates] = useState<Set<string>>(() => {
-    if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("hiddenStates");
-      if (stored) return new Set(JSON.parse(stored));
+  const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived"]));
+
+  // Hydrate hidden states from localStorage after mount to avoid SSR mismatch
+  useEffect(() => {
+    const stored = localStorage.getItem("hiddenStates");
+    if (stored) {
+      setHiddenStates(new Set(JSON.parse(stored)));
     }
-    return new Set(["dismissed", "archived"]);
-  });
+  }, []);
   const ticketOrderRef = useRef<number[]>([]);
 
   // Initialize dark mode from localStorage and sync to <html>
@@ -960,10 +968,11 @@ export default function Home() {
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
         );
         break;
-      case "pr_created":
+      case "implemented":
         items.push(
           { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
           { label: "Re-implement", icon: menuIcons.reimplement, onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
+          { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
         );
         break;
@@ -1052,7 +1061,7 @@ export default function Home() {
             {isAction(ticket.id, "interrupt") ? "Interrupting..." : "Interrupt"}
           </button>
         )}
-        {ticket.state === "pr_created" && (
+        {ticket.state === "implemented" && (
           <>
             {ticket.pr_url && (
               <a
@@ -1486,7 +1495,7 @@ export default function Home() {
                 {selectedTicket.pr_url && (
                   <div className="flex items-center gap-2 text-xs bg-gray-50 dark:bg-black/50 p-3 rounded border border-gray-200 dark:border-gray-700">
                     <span className={`px-2 py-0.5 rounded text-[10px] font-medium text-white ${selectedTicket.implementation_summary ? "bg-emerald-600" : "bg-purple-600"}`}>
-                      {selectedTicket.state === "pr_created" || selectedTicket.state === "archived" ? "Implemented" : "Planned"}
+                      {selectedTicket.state === "implemented" || selectedTicket.state === "archived" ? "Implemented" : "Planned"}
                     </span>
                     <a
                       href={selectedTicket.pr_url}
@@ -1531,7 +1540,7 @@ export default function Home() {
                   </CollapsibleSection>
                 )}
 
-                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "pr_created" || selectedTicket.state === "archived") && (
+                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "implemented" || selectedTicket.state === "archived") && (
                   <CollapsibleSection title={selectedTicket.state === "blocked" ? "Blocker" : selectedTicket.feedback ? "Questions & Feedback" : "Questions"}>
                     <ClarificationSection
                       questions={selectedTicket.questions}
@@ -1559,7 +1568,13 @@ export default function Home() {
       {feedbackDialogTicket && (
         <FeedbackDialog
           ticket={feedbackDialogTicket}
-          onSubmit={(feedback) => handleReassess(feedbackDialogTicket.id, feedback)}
+          onSubmit={(feedback) => {
+            if (feedbackDialogTicket.state === "implemented") {
+              handleRetry(feedbackDialogTicket.id, feedback);
+            } else {
+              handleReassess(feedbackDialogTicket.id, feedback);
+            }
+          }}
           onClose={() => setFeedbackDialogTicket(null)}
           disabled={isAnyAction(feedbackDialogTicket.id)}
         />

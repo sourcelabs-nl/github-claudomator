@@ -112,11 +112,11 @@ The system SHALL post a comment on the GitHub issue when the PR is ready for rev
 - **THEN** a comment is posted on the GitHub issue with the PR URL
 
 ### Requirement: Update ticket state after implementation
-The system SHALL update the ticket state to `pr_created` with the PR URL on success, or `blocked` with details on failure. State updates are performed by the API route handler based on the script's JSON output.
+The system SHALL update the ticket state to `implemented` with the PR URL on success, or `blocked` with details on failure. State updates are performed by the API route handler based on the script's JSON output.
 
-#### Scenario: State updated to pr_created
+#### Scenario: State updated to implemented
 - **WHEN** implementation and PR update succeed
-- **THEN** the ticket state is `pr_created` with the PR URL stored
+- **THEN** the ticket state is `implemented` with the PR URL stored
 
 #### Scenario: State updated to blocked on failure
 - **WHEN** the implementation script returns an error

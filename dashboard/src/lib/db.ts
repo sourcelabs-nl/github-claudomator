@@ -67,6 +67,9 @@ export function getDb(): Database.Database {
     if (!columns.some((c) => c.name === "implementation_summary")) {
       _db.exec("ALTER TABLE tickets ADD COLUMN implementation_summary TEXT");
     }
+    // Rename state: pr_created → implemented
+    _db.exec("UPDATE tickets SET state = 'implemented' WHERE state = 'pr_created'");
+    _db.exec("UPDATE notifications SET event_type = 'implemented' WHERE event_type = 'pr_created'");
   }
   return _db;
 }
@@ -80,7 +83,7 @@ export type TicketState =
   | "plan_ready"
   | "approved"
   | "implementing"
-  | "pr_created"
+  | "implemented"
   | "blocked"
   | "rejected"
   | "dismissed"

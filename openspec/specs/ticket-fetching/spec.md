@@ -43,7 +43,7 @@ On refresh, the system SHALL check all pre-work tickets (`queued`, `assessing`, 
 - **THEN** it is archived with a notification
 
 #### Scenario: Active tickets not affected
-- **WHEN** a ticket is in an active or post-work state (`planning`, `implementing`, `pr_created`, etc.)
+- **WHEN** a ticket is in an active or post-work state (`planning`, `implementing`, `implemented`, etc.)
 - **THEN** it is NOT auto-archived, even if it is no longer in the Ready column
 
 ### Requirement: Clone or update target repository
