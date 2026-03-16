@@ -976,7 +976,9 @@ export default function Home() {
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
         );
         break;
+      case "queued":
       case "rejected":
+      case "archived":
         items.push(
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
         );

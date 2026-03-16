@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification, clearTicketLogs } from "@/lib/db";
 import { getConfig } from "@/lib/config";
 import { runScript } from "@/lib/runner";
+import { findProjectItemId, moveProjectItem } from "@/lib/github";
 
 export async function POST(req: NextRequest) {
   const { id } = await req.json();
@@ -11,16 +12,25 @@ export async function POST(req: NextRequest) {
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
   const config = getConfig();
+  const { repo, project_number, columns } = config.target;
 
   // Run cleanup script
   const result = await runScript("restart-ticket.sh", [
     String(ticket.issue_number),
     ticket.title,
-  ], { REPO: config.target.repo });
+  ], { REPO: repo });
 
   if (result.exitCode !== 0) {
     return NextResponse.json({ error: `Cleanup failed: ${result.stderr}` }, { status: 500 });
   }
+
+  // Move ticket back to Ready column on project board so scan picks it up
+  try {
+    const itemId = findProjectItemId(repo, project_number, ticket.issue_number);
+    if (itemId) {
+      moveProjectItem(repo, project_number, itemId, columns.ready);
+    }
+  } catch (err) { console.error(`Failed to move project item back to Ready for #${ticket.issue_number}:`, err); }
 
   // Reset ticket to queued — clear all state so next scan re-assesses from scratch
   updateTicketState(ticket.id, "queued", {
