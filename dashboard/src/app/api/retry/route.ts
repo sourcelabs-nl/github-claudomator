@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
-import { getConfig } from "@/lib/config";
+import { getTargetForRepo } from "@/lib/config";
 import { fetchIssue, postIssueComment, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
@@ -23,26 +23,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
   }
 
-  const config = getConfig();
+  const target = getTargetForRepo(ticket.repo);
   const stage = inferRetryStage(ticket);
 
   if (stage === "assess") {
-    return retryAssess(ticket, config, instructions);
+    return retryAssess(ticket, target.repo, instructions);
   } else if (stage === "plan") {
-    return retryPlan(ticket, config, instructions);
+    return retryPlan(ticket, target.repo, instructions);
   } else {
-    return retryImplement(ticket, config, instructions);
+    return retryImplement(ticket, target.repo, instructions);
   }
 }
 
 async function retryAssess(
   ticket: { id: number; issue_number: number; repo: string; title: string; assessment_comment_id: number | null },
-  config: ReturnType<typeof getConfig>,
+  repo: string,
   _instructions?: string
 ) {
   let issue;
   try {
-    issue = fetchIssue(config.target.repo, ticket.issue_number);
+    issue = fetchIssue(repo, ticket.issue_number);
   } catch (err) {
     return NextResponse.json({ error: "Failed to fetch issue", detail: String(err) }, { status: 500 });
   }
@@ -56,7 +56,7 @@ async function retryAssess(
     issue.title,
     issue.body,
     JSON.stringify(issue.comments),
-  ], { REPO: config.target.repo }, ticket.id);
+  ], { REPO: repo }, ticket.id);
 
   let assessment;
   try {
@@ -74,7 +74,7 @@ async function retryAssess(
 
     try {
       const commentBody = `## Automation: Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-      const commentId = postIssueComment(config.target.repo, issue.number, commentBody);
+      const commentId = postIssueComment(repo, issue.number, commentBody);
       if (commentId) {
         updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
       }
@@ -90,9 +90,9 @@ async function retryAssess(
   try {
     const commentBody = formatAssessmentComment(assessment);
     if (ticket.assessment_comment_id) {
-      updateIssueComment(config.target.repo, ticket.assessment_comment_id, commentBody);
+      updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
     } else {
-      const commentId = postIssueComment(config.target.repo, ticket.issue_number, commentBody);
+      const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
       if (commentId) {
         updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
       }
@@ -104,12 +104,12 @@ async function retryAssess(
 
 async function retryPlan(
   ticket: { id: number; issue_number: number; repo: string; title: string; plan_summary: string | null; assessment_summary: string | null },
-  config: ReturnType<typeof getConfig>,
+  repo: string,
   _instructions?: string
 ) {
   let issue;
   try {
-    issue = fetchIssue(config.target.repo, ticket.issue_number);
+    issue = fetchIssue(repo, ticket.issue_number);
   } catch (err) {
     return NextResponse.json({ error: "Failed to fetch issue", detail: String(err) }, { status: 500 });
   }
@@ -123,7 +123,7 @@ async function retryPlan(
     issue.title,
     issue.body,
     ticket.assessment_summary ?? ticket.plan_summary ?? "",
-  ], { REPO: config.target.repo }, ticket.id);
+  ], { REPO: repo }, ticket.id);
 
   let plan;
   try {
@@ -150,7 +150,7 @@ async function retryPlan(
     updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
     addNotification(ticket.id, "needs_clarification", `Planning raised doubts for #${ticket.issue_number}`);
     try {
-      postIssueComment(config.target.repo, issue.number, `Automation: Planning paused — needs clarification\n\n${questionsText}`);
+      postIssueComment(repo, issue.number, `Automation: Planning paused — needs clarification\n\n${questionsText}`);
     } catch (err) { console.error(`Failed to post doubts comment for #${ticket.issue_number}:`, err); }
     return NextResponse.json({ state: "needs_clarification" });
   }
@@ -161,7 +161,7 @@ async function retryPlan(
   addNotification(ticket.id, "plan_ready", `Plan ready for #${ticket.issue_number}${prUrl ? ` — ${prUrl}` : ""}`);
 
   try {
-    postIssueComment(config.target.repo, issue.number, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
+    postIssueComment(repo, issue.number, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
   } catch (err) { console.error(`Failed to post plan-ready comment for #${ticket.issue_number}:`, err); }
 
   return NextResponse.json({ state: "plan_ready", pr_url: prUrl });
@@ -169,7 +169,7 @@ async function retryPlan(
 
 async function retryImplement(
   ticket: { id: number; issue_number: number; repo: string; title: string },
-  config: ReturnType<typeof getConfig>,
+  repo: string,
   instructions?: string
 ) {
   updateTicketState(ticket.id, "implementing");
@@ -180,7 +180,7 @@ async function retryImplement(
     String(ticket.issue_number),
     ticket.title,
     ...(instructions ? [String(instructions)] : []),
-  ], { REPO: config.target.repo }, ticket.id).then((result) => {
+  ], { REPO: repo }, ticket.id).then((result) => {
     let impl;
     try {
       impl = parseLastJson(result.stdout);

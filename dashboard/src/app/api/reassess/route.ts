@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
-import { getConfig } from "@/lib/config";
+import { getTargetForRepo } from "@/lib/config";
 import { fetchIssue, postIssueComment, getIssueCommentBody, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
@@ -13,18 +13,19 @@ export async function POST(req: NextRequest) {
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-  const config = getConfig();
+  const target = getTargetForRepo(ticket.repo);
+  const repo = target.repo;
 
   // Post user feedback as a GitHub comment before re-fetching
   if (feedback && typeof feedback === "string" && feedback.trim()) {
     // Check off all items in the clarification comment
     if (ticket.clarification_comment_id) {
       try {
-        const body = getIssueCommentBody(config.target.repo, ticket.clarification_comment_id);
+        const body = getIssueCommentBody(repo, ticket.clarification_comment_id);
         if (body) {
           const updatedBody = body.replace(/- \[ \]/g, "- [x]");
           if (updatedBody !== body) {
-            updateIssueComment(config.target.repo, ticket.clarification_comment_id, updatedBody);
+            updateIssueComment(repo, ticket.clarification_comment_id, updatedBody);
           }
         }
       } catch (err) { console.error(`Failed to update clarification comment for #${ticket.issue_number}:`, err); }
@@ -32,14 +33,14 @@ export async function POST(req: NextRequest) {
 
     try {
       const commentBody = `## Automation: User Feedback\n\n${feedback.trim()}`;
-      postIssueComment(config.target.repo, ticket.issue_number, commentBody);
+      postIssueComment(repo, ticket.issue_number, commentBody);
     } catch (err) { console.error(`Failed to post feedback comment for #${ticket.issue_number}:`, err); }
   }
 
   // Re-fetch the issue to get latest comments (including the feedback we just posted)
   let issue;
   try {
-    issue = fetchIssue(config.target.repo, ticket.issue_number);
+    issue = fetchIssue(repo, ticket.issue_number);
   } catch (err) {
     return NextResponse.json({ error: "Failed to fetch issue data", detail: String(err) }, { status: 500 });
   }
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
     issue.title,
     issue.body,
     JSON.stringify(issue.comments),
-  ], { REPO: config.target.repo }, ticket.id);
+  ], { REPO: repo }, ticket.id);
 
   let assessment;
   try {
@@ -76,7 +77,7 @@ export async function POST(req: NextRequest) {
 
     try {
       const commentBody = `## Automation: Still Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-      const commentId = postIssueComment(config.target.repo, issue.number, commentBody);
+      const commentId = postIssueComment(repo, issue.number, commentBody);
       if (commentId) {
         updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
       }
@@ -93,9 +94,9 @@ export async function POST(req: NextRequest) {
   try {
     const commentBody = formatAssessmentComment(assessment);
     if (ticket.assessment_comment_id) {
-      updateIssueComment(config.target.repo, ticket.assessment_comment_id, commentBody);
+      updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
     } else {
-      const commentId = postIssueComment(config.target.repo, ticket.issue_number, commentBody);
+      const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
       if (commentId) {
         updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
       }

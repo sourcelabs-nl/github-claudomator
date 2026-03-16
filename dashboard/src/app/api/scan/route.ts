@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
-import { fetchReadyTickets, postIssueComment } from "@/lib/github";
+import { fetchReadyTickets, postIssueComment, GitHubIssue } from "@/lib/github";
 import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getDb } from "@/lib/db";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
@@ -8,70 +8,66 @@ import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessme
 
 export async function POST() {
   const config = getConfig();
-  const { repo, project_number, columns } = config.target;
+  const allResults = [];
+  const allArchived: number[] = [];
+  const allTicketsToAssess: { ticket: { id: number; issue_number: number }; issue: GitHubIssue; repo: string }[] = [];
 
-  let issues;
-  try {
-    issues = fetchReadyTickets(repo, project_number, columns.ready);
-  } catch (err) {
-    return NextResponse.json(
-      { error: "Failed to fetch tickets", detail: String(err) },
-      { status: 500 }
-    );
-  }
+  for (const target of config.targets) {
+    const { repo, project_number, columns } = target;
 
-  // Auto-archive pre-work tickets that are no longer in the Ready column
-  const readyIssueNumbers = new Set(issues.map((i) => i.number));
-  const preWorkStates = ["queued", "assessing", "assessed", "needs_clarification"];
-  const db0 = getDb();
-  const preWorkTickets = db0
-    .prepare(`SELECT * FROM tickets WHERE repo = ? AND state IN (${preWorkStates.map(() => "?").join(",")})`)
-    .all(repo, ...preWorkStates) as { id: number; issue_number: number; state: string }[];
-
-  const archived = [];
-  for (const ticket of preWorkTickets) {
-    if (!readyIssueNumbers.has(ticket.issue_number)) {
-      updateTicketState(ticket.id, "archived");
-      addNotification(ticket.id, "archived", `Auto-archived ticket #${ticket.issue_number} (no longer in Ready column)`);
-      archived.push(ticket.issue_number);
-    }
-  }
-
-  if (issues.length === 0) {
-    return NextResponse.json({ message: "No tickets in Ready column", archived, tickets: [] });
-  }
-
-  const results = [];
-  const ticketsToAssess: { ticket: { id: number; issue_number: number }; issue: typeof issues[0] }[] = [];
-
-  for (const issue of issues) {
-    const db = getDb();
-    const existing = db
-      .prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?")
-      .get(issue.number, repo) as { id: number; issue_number: number; state: string } | undefined;
-
-    if (existing) {
-      updateTicketInfo(existing.id, issue.title, issue.body);
-      // Pick up queued tickets for assessment (e.g. after restart)
-      if (existing.state === "queued") {
-        ticketsToAssess.push({ ticket: { id: existing.id, issue_number: existing.issue_number }, issue });
-        results.push({ issue: issue.number, state: "queued" });
-      } else {
-        results.push({ issue: issue.number, updated: true });
-      }
+    let issues: GitHubIssue[];
+    try {
+      issues = fetchReadyTickets(repo, project_number, columns.ready);
+    } catch (err) {
+      console.error(`Failed to fetch tickets for ${repo}:`, err);
+      allResults.push({ repo, error: String(err) });
       continue;
     }
 
-    const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body);
-    addNotification(ticket.id, "queued", `Imported ticket #${issue.number}: ${issue.title}`);
-    results.push({ issue: issue.number, state: "queued" });
-    ticketsToAssess.push({ ticket, issue });
+    // Auto-archive pre-work tickets that are no longer in the Ready column
+    const readyIssueNumbers = new Set(issues.map((i) => i.number));
+    const preWorkStates = ["queued", "assessing", "assessed", "needs_clarification"];
+    const db0 = getDb();
+    const preWorkTickets = db0
+      .prepare(`SELECT * FROM tickets WHERE repo = ? AND state IN (${preWorkStates.map(() => "?").join(",")})`)
+      .all(repo, ...preWorkStates) as { id: number; issue_number: number; state: string }[];
+
+    for (const ticket of preWorkTickets) {
+      if (!readyIssueNumbers.has(ticket.issue_number)) {
+        updateTicketState(ticket.id, "archived");
+        addNotification(ticket.id, "archived", `Auto-archived ticket #${ticket.issue_number} (no longer in Ready column)`);
+        allArchived.push(ticket.issue_number);
+      }
+    }
+
+    for (const issue of issues) {
+      const db = getDb();
+      const existing = db
+        .prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?")
+        .get(issue.number, repo) as { id: number; issue_number: number; state: string } | undefined;
+
+      if (existing) {
+        updateTicketInfo(existing.id, issue.title, issue.body);
+        if (existing.state === "queued") {
+          allTicketsToAssess.push({ ticket: { id: existing.id, issue_number: existing.issue_number }, issue, repo });
+          allResults.push({ repo, issue: issue.number, state: "queued" });
+        } else {
+          allResults.push({ repo, issue: issue.number, updated: true });
+        }
+        continue;
+      }
+
+      const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body);
+      addNotification(ticket.id, "queued", `Imported ticket #${issue.number}: ${issue.title}`);
+      allResults.push({ repo, issue: issue.number, state: "queued" });
+      allTicketsToAssess.push({ ticket, issue, repo });
+    }
   }
 
-  // Auto-assess queued tickets sequentially (runs in background after response)
-  assessTickets(ticketsToAssess, repo);
+  // Auto-assess queued tickets (runs in background after response)
+  assessTickets(allTicketsToAssess.map(({ ticket, issue, repo }) => ({ ticket, issue, repo })));
 
-  return NextResponse.json({ tickets: results });
+  return NextResponse.json({ tickets: allResults, archived: allArchived });
 }
 
 async function assessSingleTicket(
@@ -135,8 +131,7 @@ async function assessSingleTicket(
 }
 
 async function assessTickets(
-  items: { ticket: { id: number; issue_number: number }; issue: { number: number; title: string; body: string; comments: string[] } }[],
-  repo: string
+  items: { ticket: { id: number; issue_number: number }; issue: { number: number; title: string; body: string; comments: string[] }; repo: string }[],
 ) {
   const config = getConfig();
   const maxConcurrent = config.pipeline.max_concurrent_pipelines;
@@ -145,7 +140,7 @@ async function assessTickets(
   for (let i = 0; i < items.length; i += maxConcurrent) {
     const batch = items.slice(i, i + maxConcurrent);
     await Promise.all(
-      batch.map(({ ticket, issue }) => assessSingleTicket(ticket, issue, repo))
+      batch.map(({ ticket, issue, repo }) => assessSingleTicket(ticket, issue, repo))
     );
   }
 }

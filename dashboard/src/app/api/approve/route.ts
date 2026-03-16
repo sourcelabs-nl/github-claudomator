@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
-import { getConfig } from "@/lib/config";
+import { getTargetForRepo } from "@/lib/config";
 import { postIssueComment, findProjectItemId, moveProjectItem } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
@@ -22,29 +22,29 @@ export async function POST(req: NextRequest) {
   updateTicketState(ticket.id, "implementing");
   addNotification(ticket.id, "implementing", `Implementation started for #${ticket.issue_number}`);
 
-  const config = getConfig();
+  const target = getTargetForRepo(ticket.repo);
   appendStageDivider(ticket.id, "Implementation");
 
   // Move to "In Progress" on the project board
   try {
-    const itemId = findProjectItemId(config.target.repo, config.target.project_number, ticket.issue_number);
+    const itemId = findProjectItemId(target.repo, target.project_number, ticket.issue_number);
     if (itemId) {
-      moveProjectItem(config.target.repo, config.target.project_number, itemId, config.target.columns.in_progress);
-      console.log(`Moved issue #${ticket.issue_number} to "${config.target.columns.in_progress}"`);
+      moveProjectItem(target.repo, target.project_number, itemId, target.columns.in_progress);
+      console.log(`Moved issue #${ticket.issue_number} to "${target.columns.in_progress}"`);
     } else {
       console.error(`No project item found for issue #${ticket.issue_number}`);
       addNotification(ticket.id, "implementing", `Warning: no project item found for #${ticket.issue_number}, could not move on project board`);
     }
   } catch (err) {
-    console.error(`Failed to move project item to "${config.target.columns.in_progress}":`, err);
-    addNotification(ticket.id, "implementing", `Warning: failed to move #${ticket.issue_number} to "${config.target.columns.in_progress}" on project board`);
+    console.error(`Failed to move project item to "${target.columns.in_progress}":`, err);
+    addNotification(ticket.id, "implementing", `Warning: failed to move #${ticket.issue_number} to "${target.columns.in_progress}" on project board`);
   }
 
   runScript("implement-ticket.sh", [
     String(ticket.issue_number),
     ticket.title,
     ...(instructions ? [String(instructions)] : []),
-  ], { REPO: config.target.repo }, ticket.id).then((result) => {
+  ], { REPO: target.repo }, ticket.id).then((result) => {
     let impl;
     try {
       impl = parseLastJson(result.stdout);
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
       updateTicketState(ticket.id, "implemented", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
       addNotification(ticket.id, "implemented", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
       try {
-        postIssueComment(config.target.repo, ticket.issue_number, `Automation: Implementation complete. PR is ready for review: ${impl.pr_url}`);
+        postIssueComment(target.repo, ticket.issue_number, `Automation: Implementation complete. PR is ready for review: ${impl.pr_url}`);
       } catch (err) { console.error(`Failed to post implementation comment for #${ticket.issue_number}:`, err); }
     } else {
       updateTicketState(ticket.id, "blocked", { questions: impl.error ?? "Unknown error" });

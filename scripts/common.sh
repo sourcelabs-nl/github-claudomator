@@ -8,7 +8,7 @@ resolve_repo_name() {
   if [ -n "${REPO:-}" ]; then
     REPO_NAME="${REPO##*/}"
   else
-    REPO_NAME=$(grep 'repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
+    REPO_NAME=$(grep '^\s*repo:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}' | tr -d '"')
     REPO_NAME="${REPO_NAME##*/}"
   fi
 }

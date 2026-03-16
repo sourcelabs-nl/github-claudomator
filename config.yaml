@@ -1,10 +1,16 @@
-target:
-  repo: "sourcelabs-nl/sourcelabs-administration"
-  project_name: "Sourcelabs Administration"
-  project_number: 4
-  columns:
-    ready: "Ready"
-    in_progress: "In progress"
+targets:
+  - repo: "sourcelabs-nl/sourcelabs-administration"
+    project_name: "Sourcelabs Administration"
+    project_number: 4
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
+  - repo: "sourcelabs-nl/github-claudomator"
+    project_name: "GitHub Claudometer"
+    project_number: 5
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
 
 pipeline:
   max_concurrent_pipelines: 3

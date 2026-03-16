@@ -3,6 +3,10 @@ import { getConfig } from "@/lib/config";
 
 export async function GET() {
   const config = getConfig();
-  const projectName = config.target.project_name ?? config.target.repo.split("/").pop() ?? config.target.repo;
-  return NextResponse.json({ projectName, repo: config.target.repo, projectNumber: config.target.project_number });
+  const targets = config.targets.map((t) => ({
+    repo: t.repo,
+    projectName: t.project_name ?? t.repo.split("/").pop() ?? t.repo,
+    projectNumber: t.project_number,
+  }));
+  return NextResponse.json({ targets });
 }

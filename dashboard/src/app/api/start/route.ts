@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getConfig } from "@/lib/config";
+import { getTargetForRepo } from "@/lib/config";
 import { fetchIssue, findProjectItemId, postIssueComment, moveProjectItem } from "@/lib/github";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { runScript } from "@/lib/runner";
@@ -16,8 +16,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
   }
 
-  const config = getConfig();
-  const { repo, project_number, columns } = config.target;
+  const target = getTargetForRepo(ticket.repo);
+  const { repo, project_number, columns } = target;
 
   // Fetch issue data by number (no longer requires Ready column)
   let issue;

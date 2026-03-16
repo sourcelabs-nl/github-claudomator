@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketInfo } from "@/lib/db";
-import { getConfig } from "@/lib/config";
+import { getTargetForRepo } from "@/lib/config";
 import { fetchIssue } from "@/lib/github";
 
 export async function POST(req: NextRequest) {
@@ -10,11 +10,11 @@ export async function POST(req: NextRequest) {
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
-  const config = getConfig();
+  const target = getTargetForRepo(ticket.repo);
 
   let issue;
   try {
-    issue = fetchIssue(config.target.repo, ticket.issue_number);
+    issue = fetchIssue(target.repo, ticket.issue_number);
   } catch (err) {
     console.error(`Failed to fetch issue #${ticket.issue_number} from GitHub:`, err);
     return NextResponse.json({ error: "Failed to fetch issue from GitHub", detail: String(err) }, { status: 500 });
