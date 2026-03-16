@@ -60,12 +60,16 @@ The implementation script SHALL accept an optional instructions parameter. When 
 - **WHEN** the user enters instructions in the implementation dialog
 - **THEN** the instructions are prepended to the Claude prompt as "ADDITIONAL INSTRUCTIONS FROM THE USER"
 
-### Requirement: Git pull before implementation
-The implementation script SHALL run `git pull` in the worktree before starting Claude Code to ensure the latest changes from the remote branch are present.
+### Requirement: Rebase worktree onto latest default branch before implementation
+The implementation script SHALL rebase the worktree onto `origin/main` (via the shared `sync_with_main` helper in `common.sh`) before starting Claude Code. This ensures implementation is based on the latest codebase, preventing conflicts and incorrect implementations caused by stale code.
 
-#### Scenario: Worktree updated before implementation
+#### Scenario: Worktree rebased before implementation
 - **WHEN** implementation starts
-- **THEN** `git pull` runs in the worktree to pull any upstream changes
+- **THEN** `sync_with_main` fetches from origin and rebases the branch onto the latest `origin/main`
+
+#### Scenario: Main branch has advanced since planning
+- **WHEN** the main branch has received new commits since the plan was created
+- **THEN** the worktree is rebased onto the latest main so the implementation accounts for recent changes
 
 ### Requirement: Verify implementation after apply
 The system SHALL run `/opsx:verify` after implementation to check correctness. If verify produces code changes (fixes), they are committed and verification is retried, up to `max_verify_attempts` times (default 2, configurable in config.yaml).

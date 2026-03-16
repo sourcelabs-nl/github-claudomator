@@ -32,6 +32,7 @@ DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@
 git fetch origin --prune 2>&1 >&2
 
 # Clean up any pre-existing local worktree and branch
+# NOTE: fetch is done above (needed for branch existence check); sync_with_main rebases after worktree creation
 if [ -d "$WORKTREE_DIR" ]; then
   echo "Cleaning up existing worktree..." >&2
   git worktree remove "$WORKTREE_DIR" --force 2>&1 >&2 || rm -rf "$WORKTREE_DIR"
@@ -47,6 +48,9 @@ else
   git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
 fi
 cd "$WORKTREE_DIR"
+
+# Rebase onto latest main so the plan is based on current code
+sync_with_main
 
 # Download any screenshots from the issue body
 IMAGE_DIR=$(echo "$BODY" | "$SCRIPT_DIR/download-images.sh") || true

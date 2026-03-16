@@ -49,7 +49,9 @@ if [ "$NEEDS_RECREATE" = true ]; then
 fi
 
 cd "$WORKTREE_DIR"
-git pull 2>&1 >&2 || true
+
+# Rebase onto latest main so implementation is based on current code
+sync_with_main
 
 # Run Claude Code headless with /opsx:apply
 # Ensure we're in the worktree for all claude and git operations

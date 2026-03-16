@@ -74,6 +74,13 @@ The system SHALL post a comment on the GitHub issue with a link to the draft PR 
 - **WHEN** a draft PR is created
 - **THEN** a comment is added to the GitHub issue linking to the PR
 
+### Requirement: Rebase worktree onto latest default branch before planning
+After creating or reusing the worktree, the planning script SHALL rebase onto `origin/main` (via the shared `sync_with_main` helper in `common.sh`) so that the plan is always based on the latest codebase. This prevents plans from being generated against stale code that has since changed on main.
+
+#### Scenario: Main branch has advanced since worktree creation
+- **WHEN** the worktree branch was created from an older commit on main
+- **THEN** `sync_with_main` rebases the branch onto the latest `origin/main` before planning begins
+
 ### Requirement: Prune stale remote-tracking branches before planning
 The planning script SHALL fetch with `--prune` to remove stale remote-tracking refs. Without pruning, deleted remote branches still appear to exist locally, causing false branch existence detection.
 

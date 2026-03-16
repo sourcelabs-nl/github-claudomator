@@ -148,8 +148,8 @@ The pipeline ensures every stage works with the latest data across two dimension
 **Codebase freshness** — each script updates the local repo before Claude touches it:
 
 - **Assessment**: auto-clones the target repo if it doesn't exist yet, then runs `git fetch --prune`, checks out the default branch, and pulls latest changes before every assessment
-- **Planning**: fetches from origin with prune, cleans up any stale worktree and branch from previous runs, then creates a fresh worktree from `origin/main` (or reuses an existing remote branch if re-planning)
-- **Implementation**: if the worktree is missing or invalid (e.g. after a dashboard restart), it recreates it from the remote branch. Runs `git pull` before starting work, and `git pull --rebase` before pushing to avoid conflicts with any upstream changes
+- **Planning**: fetches from origin with prune, cleans up any stale worktree and branch from previous runs, then creates a fresh worktree from `origin/main` (or reuses an existing remote branch if re-planning). After entering the worktree, rebases onto `origin/main` via `sync_with_main` so the plan is always based on the latest code
+- **Implementation**: if the worktree is missing or invalid (e.g. after a dashboard restart), it recreates it from the remote branch. Rebases onto `origin/main` via `sync_with_main` before starting work, and `git pull --rebase` before pushing to avoid conflicts with any upstream changes
 
 **Issue data freshness** — each action re-fetches from GitHub before passing data to Claude:
 

@@ -210,6 +210,17 @@ Any destructive or non-reversible action MUST require explicit user consent befo
 - **WHEN** a ticket is restarted
 - **THEN** the remote branch is NOT deleted — the user is warned to delete it manually
 
+### Requirement: Rebase worktree onto main before planning and implementation
+Both the planning and implementation scripts SHALL rebase the worktree onto `origin/main` (via the shared `sync_with_main` helper in `common.sh`) before starting Claude Code. This ensures assessments, plans, and implementations are always based on the latest codebase, preventing stale code from causing incorrect results.
+
+#### Scenario: Worktree synced before planning
+- **WHEN** planning starts in a worktree
+- **THEN** `sync_with_main` rebases the branch onto the latest `origin/main`
+
+#### Scenario: Worktree synced before implementation
+- **WHEN** implementation starts in a worktree
+- **THEN** `sync_with_main` rebases the branch onto the latest `origin/main`
+
 ### Requirement: Rebase before push in implementation
 The implementation script SHALL run `git pull --rebase` before pushing to handle cases where the remote branch has diverged (e.g., from planning commits). This prevents push rejections.
 
