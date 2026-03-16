@@ -1258,7 +1258,18 @@ export default function Home() {
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold">GitHub Claudomator</h1>
-          <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
+          <div className="flex items-center gap-3">
+            <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
+            {(() => {
+              const running = tickets.filter((t) => t.pid != null && t.pid > 0).length;
+              return running > 0 ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                  {running} running
+                </span>
+              ) : null;
+            })()}
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <button
