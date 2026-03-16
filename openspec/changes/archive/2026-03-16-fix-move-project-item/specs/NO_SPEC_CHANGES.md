@@ -1,0 +1,1 @@
+No specification changes required. This is a pure implementation fix — the existing `ticket-fetching` spec already covers the "Move ticket to In Progress" requirement. Only the underlying mechanism changes (GraphQL → gh project CLI).

@@ -147,60 +147,36 @@ export function moveProjectItem(
 ): void {
   const [owner] = repo.split("/");
 
-  // First, get the project ID and Status field with its options
-  const fieldQuery = `
-    query($owner: String!, $projectNumber: Int!) {
-      organization(login: $owner) {
-        projectV2(number: $projectNumber) {
-          id
-          field(name: "Status") {
-            ... on ProjectV2SingleSelectField {
-              id
-              options {
-                id
-                name
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
-  const fieldResult = execSync(
-    `gh api graphql -f query='${fieldQuery.replace(/'/g, "'\\''")}' -F owner='${owner}' -F projectNumber=${projectNumber}`,
+  // Get the project's internal ID
+  const projectResult = execSync(
+    `gh project view ${projectNumber} --owner ${owner} --format json`,
     { encoding: "utf-8", timeout: 15000 }
   );
-
-  const fieldData = JSON.parse(fieldResult);
-  const project = fieldData.data?.organization?.projectV2;
-  const projectId = project?.id;
-  const statusField = project?.field;
-  const statusFieldId = statusField?.id;
-  const targetOption = statusField?.options?.find(
-    (o: { id: string; name: string }) => o.name === targetStatus
-  );
-
-  if (!projectId || !statusFieldId || !targetOption) {
-    throw new Error(`Could not find project/field/option for status "${targetStatus}"`);
+  const projectId = JSON.parse(projectResult).id;
+  if (!projectId) {
+    throw new Error(`Could not find project ID for project ${projectNumber}`);
   }
 
-  // Update the item's status
-  const mutation = `
-    mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
-      updateProjectV2ItemFieldValue(input: {
-        projectId: $projectId
-        itemId: $itemId
-        fieldId: $fieldId
-        value: { singleSelectOptionId: $optionId }
-      }) {
-        projectV2Item { id }
-      }
-    }
-  `;
+  // Get the Status field ID and option IDs
+  const fieldsResult = execSync(
+    `gh project field-list ${projectNumber} --owner ${owner} --format json`,
+    { encoding: "utf-8", timeout: 15000 }
+  );
+  const fields = JSON.parse(fieldsResult).fields ?? [];
+  const statusField = fields.find((f: { name: string }) => f.name === "Status");
+  if (!statusField) {
+    throw new Error(`Could not find Status field on project ${projectNumber}`);
+  }
+  const targetOption = statusField.options?.find(
+    (o: { name: string }) => o.name === targetStatus
+  );
+  if (!targetOption) {
+    throw new Error(`Could not find option "${targetStatus}" in Status field`);
+  }
 
+  // Set the status
   execSync(
-    `gh api graphql -f query='${mutation.replace(/'/g, "'\\''")}' -F projectId='${projectId}' -F itemId='${itemId}' -F fieldId='${statusFieldId}' -F optionId='${targetOption.id}'`,
+    `gh project item-edit --project-id ${projectId} --id ${itemId} --field-id ${statusField.id} --single-select-option-id ${targetOption.id}`,
     { encoding: "utf-8", timeout: 15000 }
   );
 }
