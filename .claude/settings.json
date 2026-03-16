@@ -11,5 +11,25 @@
         ]
       }
     ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true,
+    "network": {
+      "allowedDomains": [
+        "repo.maven.apache.org",
+        "repo1.maven.org",
+        "registry.npmjs.org",
+        "*.npmjs.org"
+      ]
+    },
+    "filesystem": {
+      "allowWrite": [
+        "~/.m2",
+        "~/.npm",
+        "/tmp",
+        "/private/tmp"
+      ]
+    }
   }
 }
