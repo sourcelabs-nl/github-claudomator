@@ -65,7 +65,7 @@ if [ -n "$INSTRUCTIONS" ]; then
 "
 fi
 
-PROMPT="${INSTRUCTIONS_BLOCK}Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results. Then proceed with: /opsx:apply ${CHANGE_NAME} — After completing all tasks: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing."
+PROMPT="${INSTRUCTIONS_BLOCK}Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results. Then proceed with: /opsx:apply ${CHANGE_NAME} — After completing all tasks: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing. CRITICAL: You MUST NOT finish with broken tests or non-compiling code. If tests fail or the code does not compile, keep fixing until everything passes. Do not stop and report success while there are compilation errors or test failures — iterate until the build is fully green."
 MAX_IMPL_ATTEMPTS=$(grep 'max_impl_attempts:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}')
 MAX_IMPL_ATTEMPTS="${MAX_IMPL_ATTEMPTS:-3}"
 for impl_attempt in $(seq 1 $MAX_IMPL_ATTEMPTS); do
@@ -128,7 +128,7 @@ git push 2>&1 >&2 || true
 gh pr ready "$BRANCH_NAME" --repo "$REPO" 2>&1 >&2 || true
 
 # Get PR URL
-PR_URL=$(gh pr view "$BRANCH_NAME" --repo "$REPO" --json url --jq '.url' 2>/dev/null) || true
+PR_URL=$(gh pr view "$BRANCH_NAME" --repo "$REPO" --json url,state --jq 'select(.state == "OPEN") | .url' 2>/dev/null) || true
 
 # Build summary from implementation + verify results
 FULL_OUTPUT="${RESULT}
