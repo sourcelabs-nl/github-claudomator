@@ -19,8 +19,8 @@ if [ ! -d "node_modules" ] || [ "package.json" -nt "node_modules/.package-lock.j
   npm install --no-audit --no-fund
 fi
 
-# Use exec in subshell so the PID file tracks the actual next process
-npx next dev --port "$PORT" 2>&1 | grep --line-buffered -v -E '^ *(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) /' >> "$LOG_FILE" &
+# Redirect output directly so $! captures the Next.js process PID
+npx next dev --port "$PORT" >> "$LOG_FILE" 2>&1 &
 echo $! > "$PID_FILE"
 echo "Dashboard running at http://localhost:$PORT (PID: $(cat "$PID_FILE"))"
 echo "Logs: $LOG_FILE"
