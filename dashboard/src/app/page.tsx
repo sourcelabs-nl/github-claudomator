@@ -89,7 +89,11 @@ function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
   if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
   if (ticket.state === "implemented") return "Implementation complete. Review the PR and merge or archive.";
-  if (ticket.state === "blocked") return "Something went wrong. Click Retry to try again or Restart to reset.";
+  if (ticket.state === "blocked") {
+    const reason = ticket.questions?.split("\n").find((l) => l.trim())?.trim() ?? "Unknown error";
+    const short = reason.length > 120 ? reason.slice(0, 120) + "\u2026" : reason;
+    return `Blocked: ${short}`;
+  }
   return null;
 }
 
@@ -591,7 +595,24 @@ function CollapsibleSection({ title, defaultOpen = false, children }: { title: s
   );
 }
 
-function ClarificationSection({ questions, feedback }: { questions: string; feedback: string | null; isBlocker: boolean }) {
+function ClarificationSection({ questions, feedback, isBlocker }: { questions: string; feedback: string | null; isBlocker: boolean }) {
+  if (isBlocker) {
+    return (
+      <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-lg px-4 py-3 space-y-2">
+        <div className="flex items-center gap-2 text-red-700 dark:text-red-400 text-xs font-semibold">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+          </svg>
+          Why it blocked
+        </div>
+        <pre className="text-xs text-red-800 dark:text-red-300 whitespace-pre-wrap font-mono overflow-x-auto">{questions}</pre>
+        <div className="text-xs text-gray-500 dark:text-gray-400 pt-1 border-t border-red-200 dark:border-red-800/50">
+          Click <strong>Retry</strong> to try again from the failed stage, or <strong>Restart</strong> to reset and re-assess from scratch.
+        </div>
+      </div>
+    );
+  }
+
   // Parse Q&A pairs from feedback format: "Q: ...\nA: ..."
   const qaPairs: { q: string; a: string }[] = [];
   if (feedback) {
@@ -1261,13 +1282,71 @@ export default function Home() {
           <div className="flex items-center gap-3">
             <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
             {(() => {
-              const running = tickets.filter((t) => t.pid != null && t.pid > 0).length;
-              return running > 0 ? (
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                  {running} running
-                </span>
-              ) : null;
+              const activeStates = ["assessing", "planning", "implementing"];
+              const nonTerminalStates = [...activeStates, "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked", "rejected"];
+              const runningTickets = tickets.filter((t) => t.pid != null && t.pid > 0);
+              const idleTickets = tickets.filter((t) => (t.pid == null || t.pid === 0) && nonTerminalStates.includes(t.state));
+              if (runningTickets.length === 0 && idleTickets.length === 0) return null;
+              return (
+                <Popover.Root>
+                  <Popover.Trigger asChild>
+                    <button className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer">
+                      {runningTickets.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
+                          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
+                          {runningTickets.length} running
+                        </span>
+                      )}
+                      {idleTickets.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400">
+                          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 dark:bg-gray-500" />
+                          {idleTickets.length} idle
+                        </span>
+                      )}
+                    </button>
+                  </Popover.Trigger>
+                  <Popover.Portal>
+                    <Popover.Content
+                      side="bottom"
+                      sideOffset={6}
+                      align="start"
+                      className="z-50 min-w-[20rem] max-w-md rounded-lg border border-gray-200 bg-white shadow-xl dark:border-gray-600 dark:bg-gray-800 py-1 text-sm"
+                    >
+                      {runningTickets.length > 0 && (
+                        <div className="px-3 pt-2 pb-1">
+                          <div className="font-semibold text-green-700 dark:text-green-400 text-xs mb-1">Running</div>
+                          {runningTickets.map((t) => (
+                            <button
+                              key={t.id}
+                              onClick={() => { setSelectedRepo(t.repo); localStorage.setItem("selectedRepo", t.repo); setSelectedTicket(t); }}
+                              className="flex items-center gap-2 w-full px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
+                            >
+                              <span className="text-gray-400 font-mono text-xs">#{t.issue_number}</span>
+                              <span className="text-gray-700 dark:text-gray-300 truncate">{t.title}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {idleTickets.length > 0 && (
+                        <div className="px-3 pt-2 pb-1">
+                          <div className="font-semibold text-gray-500 dark:text-gray-400 text-xs mb-1">Idle</div>
+                          {idleTickets.map((t) => (
+                            <button
+                              key={t.id}
+                              onClick={() => { setSelectedRepo(t.repo); localStorage.setItem("selectedRepo", t.repo); setSelectedTicket(t); }}
+                              className="flex items-center gap-2 w-full px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors text-left"
+                            >
+                              <span className="text-gray-400 font-mono text-xs">#{t.issue_number}</span>
+                              <span className="text-gray-700 dark:text-gray-300 truncate">{t.title}</span>
+                              <span className="text-gray-400 text-xs ml-auto shrink-0">{STATE_BADGES[t.state]?.label ?? t.state}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </Popover.Content>
+                  </Popover.Portal>
+                </Popover.Root>
+              );
             })()}
           </div>
         </div>
@@ -1617,8 +1696,8 @@ export default function Home() {
                   </CollapsibleSection>
                 )}
 
-                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.feedback || selectedTicket.state === "implemented" || selectedTicket.state === "archived") && (
-                  <CollapsibleSection title={selectedTicket.state === "blocked" ? "Blocker" : selectedTicket.feedback ? "Questions & Feedback" : "Questions"}>
+                {selectedTicket.questions && (selectedTicket.state === "needs_clarification" || selectedTicket.state === "blocked" || selectedTicket.feedback || selectedTicket.state === "implemented" || selectedTicket.state === "archived") && (
+                  <CollapsibleSection title={selectedTicket.state === "blocked" ? "Blocker" : selectedTicket.feedback ? "Questions & Feedback" : "Questions"} defaultOpen={selectedTicket.state === "blocked"}>
                     <ClarificationSection
                       questions={selectedTicket.questions}
                       feedback={selectedTicket.feedback}
