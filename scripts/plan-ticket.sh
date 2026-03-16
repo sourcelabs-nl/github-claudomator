@@ -115,8 +115,8 @@ if [ -d "$CHANGE_DIR" ] && [ -f "$CHANGE_DIR/tasks.md" ]; then
   # Push and create or reuse draft PR
   git push -u origin "$BRANCH_NAME" 2>&1 >&2
 
-  # Check if a PR already exists for this branch
-  EXISTING_PR=$(gh pr view "$BRANCH_NAME" --repo "$REPO" --json url --jq '.url' 2>/dev/null) || true
+  # Check if an open PR already exists for this branch (closed PRs from restarts should be ignored)
+  EXISTING_PR=$(gh pr view "$BRANCH_NAME" --repo "$REPO" --json url,state --jq 'select(.state == "OPEN") | .url' 2>/dev/null) || true
 
   if [ -n "$EXISTING_PR" ]; then
     echo "Reusing existing PR: $EXISTING_PR" >&2
