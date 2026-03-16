@@ -10,3 +10,4 @@ dashboard/tsconfig.tsbuildinfo
 *.db-journal
 .dashboard.pid
 dashboard.log
+npm-debug.log
