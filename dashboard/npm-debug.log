@@ -1,0 +1,109 @@
+0 info it worked if it ends with ok
+1 verbose cli [
+1 verbose cli   '/Users/soudmaijer/.nvm/versions/node/v22.16.0/bin/node',
+1 verbose cli   '/Users/soudmaijer/node_modules/.bin/npm',
+1 verbose cli   'install',
+1 verbose cli   '--save-exact',
+1 verbose cli   '--save-dev',
+1 verbose cli   '@types/react'
+1 verbose cli ]
+2 info using npm@2.14.10
+3 info using node@v22.16.0
+4 verbose install initial load of /Users/soudmaijer/workspace/sourcelabs/automation/work/worktrees/issue-5-scriptscommonsh-missing-executable-permission/dashboard/package.json
+5 verbose readDependencies loading dependencies from /Users/soudmaijer/workspace/sourcelabs/automation/work/worktrees/issue-5-scriptscommonsh-missing-executable-permission/dashboard/package.json
+6 silly cache add args [ '@types/react', null ]
+7 verbose cache add spec @types/react
+8 silly cache add parsed spec Result {
+8 silly cache add   raw: '@types/react',
+8 silly cache add   scope: '@types',
+8 silly cache add   name: '@types/react',
+8 silly cache add   rawSpec: '',
+8 silly cache add   spec: '*',
+8 silly cache add   type: 'range'
+8 silly cache add }
+9 silly addNamed @types/react@*
+10 verbose addNamed "*" is a valid semver range for @types/react
+11 silly addNameRange { name: '@types/react', range: '*', hasData: false }
+12 silly mapToRegistry name @types/react
+13 silly mapToRegistry scope (from package name) @types
+14 verbose mapToRegistry no registry URL found in name for scope @types
+15 silly mapToRegistry using default registry
+16 silly mapToRegistry registry https://registry.npmjs.org/
+17 silly mapToRegistry uri https://registry.npmjs.org/@types%2freact
+18 verbose addNameRange registry:https://registry.npmjs.org/@types%2freact not in flight; fetching
+19 verbose request uri https://registry.npmjs.org/@types%2freact
+20 verbose request no auth needed
+21 info attempt registry request try #1 at 9:03:35 PM
+22 verbose request id 9d78d3de9276e043
+23 verbose etag W/"b0d7ebc902a3e5098bb440afac4647d4"
+24 verbose lastModified Wed, 11 Feb 2026 11:45:08 GMT
+25 http request GET https://registry.npmjs.org/@types%2freact
+26 info retry will retry, error on last attempt: Error: tunneling socket could not be established, statusCode=403
+27 info attempt registry request try #2 at 9:03:45 PM
+28 verbose etag W/"b0d7ebc902a3e5098bb440afac4647d4"
+29 verbose lastModified Wed, 11 Feb 2026 11:45:08 GMT
+30 http request GET https://registry.npmjs.org/@types%2freact
+31 info retry will retry, error on last attempt: Error: tunneling socket could not be established, statusCode=403
+32 info attempt registry request try #3 at 9:04:45 PM
+33 verbose etag W/"b0d7ebc902a3e5098bb440afac4647d4"
+34 verbose lastModified Wed, 11 Feb 2026 11:45:08 GMT
+35 http request GET https://registry.npmjs.org/@types%2freact
+36 silly get cb [ 304, undefined ]
+37 verbose etag https://registry.npmjs.org/@types%2freact from cache
+38 verbose get saving @types/react to /Users/soudmaijer/.npm/registry.npmjs.org/_40types_252freact/.cache.json
+39 silly addNameRange number 2 { name: '@types/react', range: '*', hasData: true }
+40 silly addNameRange versions [
+40 silly addNameRange   '@types/react',
+40 silly addNameRange   [
+40 silly addNameRange     '0.14.14-alpha', '0.14.15-alpha', '0.14.20-alpha', '0.14.21-alpha',
+40 silly addNameRange     '0.14.22-alpha', '0.14.23-alpha', '0.14.24-alpha', '0.14.25-alpha',
+40 silly addNameRange     '0.14.26-alpha', '0.14.27',       '0.14.28',       '0.14.29',
+40 silly addNameRange     '0.14.30',       '0.14.31',       '0.14.32',       '0.14.33',
+40 silly addNameRange     '0.14.34',       '0.14.35',       '0.14.36',       '0.14.37',
+40 silly addNameRange     '0.14.38',       '0.14.39',       '0.14.40',       '0.14.41',
+40 silly addNameRange     '0.14.42',       '0.14.43',       '0.14.44',       '0.14.45',
+40 silly addNameRange     '0.14.46',       '0.14.47',       '0.14.48',       '0.14.49',
+40 silly addNameRange     '0.14.50',       '0.14.51',       '0.14.52',       '0.14.53',
+40 silly addNameRange     '0.14.54',       '0.14.55',       '0.14.56',       '0.14.57',
+40 silly addNameRange     '0.0.0',         '15.0.0',        '15.0.1',        '15.0.2',
+40 silly addNameRange     '15.0.3',        '15.0.4',        '15.0.5',        '15.0.6',
+40 silly addNameRange     '15.0.7',        '15.0.8',        '15.0.9',        '15.0.10',
+40 silly addNameRange     '15.0.11',       '15.0.12',       '15.0.13',       '15.0.14',
+40 silly addNameRange     '15.0.15',       '15.0.16',       '15.0.17',       '15.0.18',
+40 silly addNameRange     '15.0.19',       '15.0.20',       '15.0.21',       '15.0.22',
+40 silly addNameRange     '15.0.23',       '15.0.24',       '15.0.25',       '15.0.26',
+40 silly addNameRange     '15.0.27',       '15.0.28',       '15.0.29',       '15.0.30',
+40 silly addNameRange     '15.0.31',       '15.0.32',       '15.0.33',       '15.0.34',
+40 silly addNameRange     '15.0.35',       '15.0.36',       '15.0.37',       '15.0.38',
+40 silly addNameRange     '15.0.39',       '15.6.0',        '16.0.0',        '15.6.1',
+40 silly addNameRange     '16.0.1',        '16.0.2',        '16.0.3',        '16.0.4',
+40 silly addNameRange     '16.0.5',        '15.6.2',        '16.0.6',        '15.6.3',
+40 silly addNameRange     '15.6.4',        '16.0.7',        '16.0.8',        '16.0.9',
+40 silly addNameRange     '16.0.10',       '16.0.11',       '16.0.12',       '16.0.13',
+40 silly addNameRange     ... 595 more items
+40 silly addNameRange   ]
+40 silly addNameRange ]
+41 silly addNamed @types/react@19.2.14
+42 verbose addNamed "19.2.14" is a plain semver version for @types/react
+43 silly cache afterAdd @types/react@19.2.14
+44 verbose afterAdd /Users/soudmaijer/.npm/@types/react/19.2.14/package/package.json not in flight; writing
+45 verbose stack Error: EPERM: operation not permitted, open '/Users/soudmaijer/.npm/@types/react/19.2.14/package/package.json.f4e640c605aad391524576f28edd70b3'
+46 verbose cwd /Users/soudmaijer/workspace/sourcelabs/automation/work/worktrees/issue-5-scriptscommonsh-missing-executable-permission/dashboard
+47 error Darwin 25.3.0
+48 error argv "/Users/soudmaijer/.nvm/versions/node/v22.16.0/bin/node" "/Users/soudmaijer/node_modules/.bin/npm" "install" "--save-exact" "--save-dev" "@types/react"
+49 error node v22.16.0
+50 error npm  v2.14.10
+51 error path /Users/soudmaijer/.npm/@types/react/19.2.14/package/package.json.f4e640c605aad391524576f28edd70b3
+52 error code EPERM
+53 error errno -1
+54 error syscall open
+55 error Error: EPERM: operation not permitted, open '/Users/soudmaijer/.npm/@types/react/19.2.14/package/package.json.f4e640c605aad391524576f28edd70b3'
+55 error  [Error: EPERM: operation not permitted, open '/Users/soudmaijer/.npm/@types/react/19.2.14/package/package.json.f4e640c605aad391524576f28edd70b3'] {
+55 error   errno: -1,
+55 error   code: 'EPERM',
+55 error   syscall: 'open',
+55 error   path: '/Users/soudmaijer/.npm/@types/react/19.2.14/package/package.json.f4e640c605aad391524576f28edd70b3',
+55 error   parent: 'automation-dashboard'
+55 error }
+56 error Please try running this command again as root/Administrator.
+57 verbose exit [ -1, true ]
