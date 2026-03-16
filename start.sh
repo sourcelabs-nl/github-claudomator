@@ -11,6 +11,12 @@ LOG_FILE="$SCRIPT_DIR/dashboard.log"
 echo "Starting automation dashboard..."
 cd "$SCRIPT_DIR/dashboard"
 
+# Install dependencies if node_modules is missing or package.json has changed
+if [ ! -d "node_modules" ] || [ "package.json" -nt "node_modules/.package-lock.json" ]; then
+  echo "Installing npm dependencies..."
+  npm install --no-audit --no-fund
+fi
+
 # Use exec in subshell so the PID file tracks the actual next process
 npx next dev 2>&1 | grep --line-buffered -v -E '^ *(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) /' >> "$LOG_FILE" &
 echo $! > "$PID_FILE"
