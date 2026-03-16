@@ -24,6 +24,7 @@ interface Ticket {
   description: string | null;
   assessment_summary: string | null;
   implementation_summary: string | null;
+  pid: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -58,8 +59,8 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
   archived: { label: "Archived", color: "bg-gray-500" },
 };
 
-const isActiveState = (state: string) =>
-  ["planning", "implementing", "assessing"].includes(state);
+const isActiveState = (state: string, pid?: number | null) =>
+  ["planning", "implementing", "assessing"].includes(state) || (pid != null && pid > 0);
 
 const STATE_SORT_ORDER: Record<string, number> = {
   assessed: 0,
@@ -267,16 +268,16 @@ function sortTickets(tickets: Ticket[], prevOrder: number[]): Ticket[] {
   });
 }
 
-function TicketLogPanel({ ticketId, state, variant = "default", defaultOpen = false, height = "h-56" }: { ticketId: number; state: string; variant?: "default" | "terminal"; defaultOpen?: boolean; height?: string }) {
+function TicketLogPanel({ ticketId, state, pid, variant = "default", defaultOpen = false, height = "h-56" }: { ticketId: number; state: string; pid?: number | null; variant?: "default" | "terminal"; defaultOpen?: boolean; height?: string }) {
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [collapsed, setCollapsed] = useState(!defaultOpen);
-  const [hasAnyLogs, setHasAnyLogs] = useState(isActiveState(state));
+  const [hasAnyLogs, setHasAnyLogs] = useState(isActiveState(state, pid));
   const lastLogIdRef = useRef(0);
   const [refreshCounter, setRefreshCounter] = useState(0);
 
   // Check if logs exist (lightweight — only for non-active tickets)
   useEffect(() => {
-    if (isActiveState(state)) {
+    if (isActiveState(state, pid)) {
       setHasAnyLogs(true);
       return;
     }
@@ -285,7 +286,7 @@ function TicketLogPanel({ ticketId, state, variant = "default", defaultOpen = fa
       .then((entries: LogEntry[]) => {
         setHasAnyLogs(entries.length > 0);
       });
-  }, [ticketId, state]);
+  }, [ticketId, state, pid]);
 
   // Load logs when expanded
   useEffect(() => {
@@ -306,7 +307,7 @@ function TicketLogPanel({ ticketId, state, variant = "default", defaultOpen = fa
 
   // Poll for new logs while expanded and active
   useEffect(() => {
-    if (collapsed || !isActiveState(state)) return;
+    if (collapsed || !isActiveState(state, pid)) return;
 
     const interval = setInterval(async () => {
       const res = await fetch(`/api/logs?ticket_id=${ticketId}&after=${lastLogIdRef.current}`);
@@ -319,7 +320,7 @@ function TicketLogPanel({ ticketId, state, variant = "default", defaultOpen = fa
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [ticketId, state, collapsed]);
+  }, [ticketId, state, pid, collapsed]);
 
   // Auto-scroll log container to bottom (without scrolling the page)
   const logContainerRef = useRef<HTMLPreElement>(null);
@@ -331,7 +332,7 @@ function TicketLogPanel({ ticketId, state, variant = "default", defaultOpen = fa
 
   if (!hasAnyLogs) return null;
 
-  const isLive = isActiveState(state);
+  const isLive = isActiveState(state, pid);
 
   return (
     <div className="mt-5" onClick={(e) => e.stopPropagation()}>
@@ -711,9 +712,10 @@ function ImplementDialog({ title, onSubmit, onClose }: {
   );
 }
 
-function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
+function FeedbackDialog({ ticket, onSubmit, onFeedbackOnly, onClose, disabled }: {
   ticket: Ticket;
-  onSubmit: (feedback: string) => void;
+  onSubmit?: (feedback: string) => void;
+  onFeedbackOnly: (feedback: string) => void;
   onClose: () => void;
   disabled: boolean;
 }) {
@@ -726,6 +728,7 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
   const allQuestionsAnswered = !hasQuestions || answers.every((a) => a.trim());
 
   function handleSubmit() {
+    if (!onSubmit) return;
     if (hasQuestions) {
       onSubmit(questionList.map((q, i) => `Q: ${q}\nA: ${answers[i].trim()}`).join("\n\n"));
     } else {
@@ -827,15 +830,32 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
                 Next
               </button>
             ) : (
-              <button
-                onClick={handleSubmit}
-                disabled={(hasQuestions ? !allQuestionsAnswered : !guidance.trim()) || disabled}
-                className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
-              >
-                {disabled
-                  ? (ticket.state === "implemented" ? "Re-implementing..." : "Re-assessing...")
-                  : (ticket.state === "implemented" ? "Submit & Re-implement" : "Submit & Re-assess")}
-              </button>
+              <>
+                <button
+                  onClick={() => {
+                    if (hasQuestions) {
+                      onFeedbackOnly(questionList.map((q, i) => `Q: ${q}\nA: ${answers[i].trim()}`).join("\n\n"));
+                    } else {
+                      onFeedbackOnly(guidance.trim());
+                    }
+                  }}
+                  disabled={(hasQuestions ? !allQuestionsAnswered : !guidance.trim()) || disabled}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
+                >
+                  {disabled ? "Posting..." : "Comment Only"}
+                </button>
+                {onSubmit && (
+                  <button
+                    onClick={handleSubmit}
+                    disabled={(hasQuestions ? !allQuestionsAnswered : !guidance.trim()) || disabled}
+                    className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
+                  >
+                    {disabled
+                      ? (ticket.state === "implemented" ? "Re-implementing..." : "Re-assessing...")
+                      : (ticket.state === "implemented" ? "Submit & Re-implement" : "Submit & Re-assess")}
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -846,9 +866,8 @@ function FeedbackDialog({ ticket, onSubmit, onClose, disabled }: {
 
 export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [projectName, setProjectName] = useState<string>("Tickets");
-  const [projectRepo, setProjectRepo] = useState<string>("");
-  const [projectNumber, setProjectNumber] = useState<number | null>(null);
+  const [targets, setTargets] = useState<{ repo: string; projectName: string; projectNumber: number }[]>([]);
+  const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -904,9 +923,16 @@ export default function Home() {
 
   useEffect(() => {
     fetch("/api/config").then(res => res.ok ? res.json() : null).then(data => {
-      if (data?.projectName) setProjectName(data.projectName);
-      if (data?.repo) setProjectRepo(data.repo);
-      if (data?.projectNumber) setProjectNumber(data.projectNumber);
+      if (data?.targets) {
+        setTargets(data.targets);
+        // Restore selected repo from localStorage, or default to first target
+        const stored = localStorage.getItem("selectedRepo");
+        if (stored && data.targets.some((t: { repo: string }) => t.repo === stored)) {
+          setSelectedRepo(stored);
+        } else if (data.targets.length > 0) {
+          setSelectedRepo(data.targets[0].repo);
+        }
+      }
     });
     fetchData();
     const interval = setInterval(fetchData, 5000);
@@ -944,10 +970,15 @@ export default function Home() {
 
   function getTicketMenuItems(ticket: Ticket): MenuItem[] {
     const items: MenuItem[] = [];
+
+    // Provide Feedback available on all states except archived/dismissed
+    if (!["archived", "dismissed"].includes(ticket.state)) {
+      items.push({ label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) });
+    }
+
     switch (ticket.state) {
       case "assessed":
         items.push(
-          { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
           { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
         );
         break;
@@ -970,7 +1001,6 @@ export default function Home() {
         break;
       case "implemented":
         items.push(
-          { label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) },
           { label: "Re-implement", icon: menuIcons.reimplement, onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
           { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
           { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
@@ -1051,7 +1081,7 @@ export default function Home() {
               : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
           </button>
         )}
-        {isActiveState(ticket.state) && (
+        {isActiveState(ticket.state, ticket.pid) && (
           <button
             onClick={(e) => { e.stopPropagation(); handleInterrupt(ticket.id); }}
             disabled={isAction(ticket.id, "interrupt")}
@@ -1211,6 +1241,18 @@ export default function Home() {
     setActionInProgress(null);
   }
 
+  async function handleFeedbackOnly(id: number, feedback: string) {
+    setActionInProgress({ id, action: "feedback" });
+    setFeedbackDialogTicket(null);
+    await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, feedback }),
+    });
+    await fetchData();
+    setActionInProgress(null);
+  }
+
   return (
     <main className="p-8 max-w-[1920px] mx-auto">
       <div className="flex items-center justify-between mb-8">
@@ -1309,7 +1351,7 @@ export default function Home() {
 
               {/* Inline log panel */}
               {ticket.state !== "archived" && ticket.state !== "dismissed" && (
-                <TicketLogPanel ticketId={ticket.id} state={ticket.state} variant="terminal" defaultOpen height="h-[calc(100vh-20rem)]" />
+                <TicketLogPanel ticketId={ticket.id} state={ticket.state} pid={ticket.pid} variant="terminal" defaultOpen height="h-[calc(100vh-20rem)]" />
               )}
             </div>
           );
@@ -1318,13 +1360,41 @@ export default function Home() {
         {/* Ticket List */}
         {!maximizedTicketId && <div className={selectedTicket ? "col-span-2" : ""}>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">
+            <h2 className="text-lg font-semibold flex items-center gap-2">
               Project:{" "}
-              {projectRepo && projectNumber ? (
-                <a href={`https://github.com/orgs/${projectRepo.split("/")[0]}/projects/${projectNumber}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
-                  {projectName}
-                </a>
-              ) : projectName}
+              {targets.length <= 1 ? (
+                (() => {
+                  const t = targets[0];
+                  return t ? (
+                    <a href={`https://github.com/orgs/${t.repo.split("/")[0]}/projects/${t.projectNumber}`} target="_blank" rel="noopener noreferrer" className="text-gray-500 dark:text-gray-400 hover:underline">
+                      {t.projectName}
+                    </a>
+                  ) : "Tickets";
+                })()
+              ) : (
+                <select
+                  value={selectedRepo ?? ""}
+                  onChange={(e) => {
+                    setSelectedRepo(e.target.value);
+                    localStorage.setItem("selectedRepo", e.target.value);
+                  }}
+                  className="bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg px-2 py-1 text-sm font-medium border-none outline-none cursor-pointer"
+                >
+                  {targets.map((t) => (
+                    <option key={t.repo} value={t.repo}>{t.projectName}</option>
+                  ))}
+                </select>
+              )}
+              {(() => {
+                const t = targets.find((t) => t.repo === selectedRepo);
+                return t ? (
+                  <a href={`https://github.com/orgs/${t.repo.split("/")[0]}/projects/${t.projectNumber}`} target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-blue-400 transition-colors" title="Open project board">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                    </svg>
+                  </a>
+                ) : null;
+              })()}
             </h2>
             <Popover.Root>
               <Popover.Trigger asChild>
@@ -1370,7 +1440,7 @@ export default function Home() {
           ) : (
             <div className="space-y-2">
               {(() => {
-                const filtered = tickets.filter((t) => !hiddenStates.has(t.state));
+                const filtered = tickets.filter((t) => !hiddenStates.has(t.state) && (!selectedRepo || t.repo === selectedRepo));
                 if (filtered.length === 0) return <p className="text-gray-400 dark:text-gray-500">Nothing to assess or implement!</p>;
                 const sorted = sortTickets(filtered, ticketOrderRef.current);
                 ticketOrderRef.current = sorted.map((t) => t.id);
@@ -1435,7 +1505,7 @@ export default function Home() {
 
                   {/* Inline log panel */}
                   {ticket.state !== "archived" && ticket.state !== "dismissed" && (
-                    <TicketLogPanel ticketId={ticket.id} state={ticket.state} variant="terminal" />
+                    <TicketLogPanel ticketId={ticket.id} state={ticket.state} pid={ticket.pid} variant="terminal" />
                   )}
                 </div>
               ));
@@ -1546,7 +1616,7 @@ export default function Home() {
                   </CollapsibleSection>
                 )}
 
-                <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} />
+                <TicketLogPanel ticketId={selectedTicket.id} state={selectedTicket.state} pid={selectedTicket.pid} />
 
                 <div className="text-[10px] text-gray-400 dark:text-gray-500 flex items-center gap-3">
                   <span>Created: {new Date(selectedTicket.created_at).toLocaleString()}</span>
@@ -1564,13 +1634,18 @@ export default function Home() {
       {feedbackDialogTicket && (
         <FeedbackDialog
           ticket={feedbackDialogTicket}
-          onSubmit={(feedback) => {
-            if (feedbackDialogTicket.state === "implemented") {
-              handleRetry(feedbackDialogTicket.id, feedback);
-            } else {
-              handleReassess(feedbackDialogTicket.id, feedback);
-            }
-          }}
+          onSubmit={
+            ["assessed", "needs_clarification", "blocked", "implemented"].includes(feedbackDialogTicket.state)
+              ? (feedback) => {
+                  if (feedbackDialogTicket.state === "implemented") {
+                    handleRetry(feedbackDialogTicket.id, feedback);
+                  } else {
+                    handleReassess(feedbackDialogTicket.id, feedback);
+                  }
+                }
+              : undefined
+          }
+          onFeedbackOnly={(feedback) => handleFeedbackOnly(feedbackDialogTicket.id, feedback)}
           onClose={() => setFeedbackDialogTicket(null)}
           disabled={isAnyAction(feedbackDialogTicket.id)}
         />
