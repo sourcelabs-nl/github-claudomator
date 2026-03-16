@@ -4,6 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PID_FILE="$SCRIPT_DIR/.dashboard.pid"
 LOG_FILE="$SCRIPT_DIR/dashboard.log"
+PORT=$(grep '^\s*port:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
+PORT="${PORT:-3000}"
 
 # Stop any existing instance first
 "$SCRIPT_DIR/stop.sh"
@@ -18,7 +20,7 @@ if [ ! -d "node_modules" ] || [ "package.json" -nt "node_modules/.package-lock.j
 fi
 
 # Use exec in subshell so the PID file tracks the actual next process
-npx next dev 2>&1 | grep --line-buffered -v -E '^ *(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) /' >> "$LOG_FILE" &
+npx next dev --port "$PORT" 2>&1 | grep --line-buffered -v -E '^ *(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS) /' >> "$LOG_FILE" &
 echo $! > "$PID_FILE"
-echo "Dashboard running at http://localhost:3000 (PID: $(cat "$PID_FILE"))"
+echo "Dashboard running at http://localhost:$PORT (PID: $(cat "$PID_FILE"))"
 echo "Logs: $LOG_FILE"

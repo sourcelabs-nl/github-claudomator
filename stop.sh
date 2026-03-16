@@ -3,6 +3,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PID_FILE="$SCRIPT_DIR/.dashboard.pid"
+PORT=$(grep '^\s*port:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
+PORT="${PORT:-3000}"
 
 if [ -f "$PID_FILE" ]; then
   PID=$(cat "$PID_FILE")
@@ -17,9 +19,9 @@ if [ -f "$PID_FILE" ]; then
   rm -f "$PID_FILE"
 fi
 
-# Fallback: kill any process still on port 3000
-PORT_PIDS=$(lsof -ti :3000 2>/dev/null || true)
+# Fallback: kill any process still on the dashboard port
+PORT_PIDS=$(lsof -ti :"$PORT" 2>/dev/null || true)
 if [ -n "$PORT_PIDS" ]; then
   echo "$PORT_PIDS" | xargs kill 2>/dev/null || true
-  echo "Killed remaining process(es) on port 3000"
+  echo "Killed remaining process(es) on port $PORT"
 fi
