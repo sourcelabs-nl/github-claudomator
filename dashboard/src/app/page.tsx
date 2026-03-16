@@ -89,6 +89,11 @@ function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
   if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
   if (ticket.state === "implemented") return "Implementation complete. Review the PR and merge or archive.";
+  if (ticket.state === "rejected") {
+    const reason = ticket.questions?.split("\n").find((l) => l.trim())?.trim() ?? "Bug report appears invalid";
+    const short = reason.length > 120 ? reason.slice(0, 120) + "\u2026" : reason;
+    return `Rejected: ${short}`;
+  }
   if (ticket.state === "blocked") {
     const reason = ticket.questions?.split("\n").find((l) => l.trim())?.trim() ?? "Unknown error";
     const short = reason.length > 120 ? reason.slice(0, 120) + "\u2026" : reason;

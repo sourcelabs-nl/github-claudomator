@@ -89,7 +89,7 @@ async function assessSingleTicket(
     let assessment;
     try {
       assessment = parseLastJson(assessResult.stdout);
-      if (assessment.status !== "clear" && assessment.status !== "needs_clarification") {
+      if (assessment.status !== "clear" && assessment.status !== "needs_clarification" && assessment.status !== "rejected") {
         throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
       }
     } catch (err) {
@@ -99,7 +99,20 @@ async function assessSingleTicket(
       return;
     }
 
-    if (assessment.status === "needs_clarification") {
+    if (assessment.status === "rejected") {
+      const reason = assessment.reason ?? "Bug report appears invalid";
+      updateTicketState(ticket.id, "rejected", { questions: reason });
+      addNotification(ticket.id, "rejected", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
+
+      try {
+        const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
+        const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
+        const commentId = postIssueComment(repo, issue.number, commentBody);
+        if (commentId) {
+          updateTicketState(ticket.id, "rejected", { assessment_comment_id: commentId });
+        }
+      } catch (err) { console.error(`Failed to post rejection comment for #${ticket.issue_number}:`, err); }
+    } else if (assessment.status === "needs_clarification") {
       const questionsText = assessment.questions.join("\n");
       updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
       addNotification(ticket.id, "needs_clarification", `Ticket #${ticket.issue_number} needs clarification`);

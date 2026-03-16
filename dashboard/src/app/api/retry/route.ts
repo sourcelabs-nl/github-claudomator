@@ -67,6 +67,27 @@ async function retryAssess(
     return NextResponse.json({ error: "Assessment failed" }, { status: 500 });
   }
 
+  if (assessment.status === "rejected") {
+    const reason = assessment.reason ?? "Bug report appears invalid";
+    updateTicketState(ticket.id, "rejected", { questions: reason });
+    addNotification(ticket.id, "rejected", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
+
+    try {
+      const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
+      const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
+      if (ticket.assessment_comment_id) {
+        updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
+      } else {
+        const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
+        if (commentId) {
+          updateTicketState(ticket.id, "rejected", { assessment_comment_id: commentId });
+        }
+      }
+    } catch (err) { console.error(`Failed to post rejection comment for #${ticket.issue_number}:`, err); }
+
+    return NextResponse.json({ state: "rejected" });
+  }
+
   if (assessment.status === "needs_clarification") {
     const questionsText = assessment.questions.join("\n");
     updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });

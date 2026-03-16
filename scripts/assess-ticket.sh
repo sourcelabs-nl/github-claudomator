@@ -49,8 +49,25 @@ $(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
   fi
 fi
 
-PROMPT="You are evaluating a GitHub issue for clarity. Determine if it has enough information to plan and implement.
+PROMPT="You are evaluating a GitHub issue. Your job has two phases:
 
+PHASE 1 — VALIDITY CHECK (bug reports only)
+If the issue is labeled as or describes a bug, verify whether the bug actually exists:
+- Search the codebase for the relevant code (files, functions, components mentioned in the report)
+- Check if the reported behavior matches what the code actually does
+- Check if the bug has already been fixed in the current codebase
+
+Rules for rejection:
+- ONLY reject bug reports, never feature requests or enhancements
+- You MUST have positive evidence to reject (e.g. the code clearly handles the case correctly, or the fix is already present). \"I could not find the code\" is NOT grounds for rejection.
+- The reason must be respectful and helpful — it will be posted as a comment for the issue author
+
+If the bug report is invalid, respond with:
+{\"status\": \"rejected\", \"reason\": \"<explanation for the issue author>\", \"evidence\": [\"<file:line references>\"]}
+
+If the issue is not a bug report, or the bug appears genuine, proceed to Phase 2.
+
+PHASE 2 — CLARITY CHECK
 IMPORTANT: You are running inside the project repository. Before flagging something as unclear, USE THE CODEBASE to answer your own questions. For example, if the issue references a database table, schema, API endpoint, or module — search for it, read the relevant files, and use what you find. If something is still genuinely unclear after checking the codebase, it is OK to ask for clarification.
 
 Evaluate against these criteria:
@@ -69,11 +86,14 @@ ${COMMENTS}${IMAGE_PROMPT}
 Respond with ONLY a JSON object (no markdown, no code fences):
 - If clear: {\"status\": \"clear\", \"summary\": \"<detailed summary>\", \"steps\": [\"<step 1>\", \"<step 2>\", ...], \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
 - If unclear: {\"status\": \"needs_clarification\", \"questions\": [\"<specific question 1>\", ...], \"assumptions\": [\"<assumption 1>\", ...]}
+- If rejected (bug reports only): {\"status\": \"rejected\", \"reason\": \"<explanation for the issue author>\", \"evidence\": [\"<file:line references>\"]}
 
 Guidelines for the fields:
 - \"summary\": A detailed paragraph explaining what needs to be done and why. Reference specific files, patterns, and technical details you found in the codebase (e.g. \"The allowance_types table has columns: id, name, displayName, active. The existing Professionals page at src/pages/professionals/ uses a DataTable+Dialog CRUD pattern that should be followed.\"). The goal is to give the reviewer enough context to approve or reject without having to dig into the code themselves.
 - \"steps\": A list of concrete implementation steps with enough detail to act on (e.g. \"Add CRUD endpoints in the OAS spec at openapi/spec.yaml following the existing /professionals pattern\", \"Create AllowanceTypesPage component using DataTable and FormDialog like src/pages/professionals/ProfessionalsPage.tsx\").
 - \"assumptions\": List any assumptions you made based on the codebase or conventions you observed (e.g. \"Assumed CRUD follows the same pattern as the existing professionals page based on similar entity pages\"). This helps the user verify your reasoning.
+- \"reason\": (rejected only) A respectful explanation for the issue author explaining why the bug report appears invalid. Reference specific code that shows the reported behavior does not occur.
+- \"evidence\": (rejected only) File and line references supporting the rejection (e.g. \"src/utils/calc.ts:42\").
 "
 
 echo "Starting Claude Code assessment..." >&2
