@@ -19,6 +19,7 @@
 - [x] 3.4 Add GitHub issue assignment on successful claim (best-effort with warning notification on failure)
 - [x] 3.5 Move ticket to In Progress on project board during claim (reuse existing `moveProjectItem` helper)
 - [x] 3.6 Update `processAssessmentResult` to update the claim comment in-place as the assessment comment (repurpose the claim comment ID as `assessment_comment_id`)
+- [x] 3.7 Show authenticated GitHub username in claim comment instead of raw instance ID
 
 ## 4. Dashboard UI
 

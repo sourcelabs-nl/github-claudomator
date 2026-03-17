@@ -237,10 +237,22 @@ export function postOrUpdateComment(
   return safePostComment(repo, issueNumber, body);
 }
 
+/** Get the authenticated GitHub user's login name. */
+export function getAuthenticatedUser(): string {
+  try {
+    const result = execSync("gh api user --jq .login", { encoding: "utf-8", timeout: 10000 }).trim();
+    return result || "unknown";
+  } catch (err) {
+    console.error("Failed to fetch authenticated GitHub user:", err);
+    return "unknown";
+  }
+}
+
 /** Post a claim comment for the distributed claim protocol. Returns the comment ID. */
 export function postClaimComment(repo: string, issueNumber: number, instanceId: string): number | null {
   const timestamp = Math.floor(Date.now() / 1000);
-  const body = `<!-- claudomator-claim:${instanceId}:${timestamp} -->\n## Automation: Claimed\nInstance: **${instanceId}** — assessing...`;
+  const ghUser = getAuthenticatedUser();
+  const body = `<!-- claudomator-claim:${instanceId}:${timestamp} -->\n## Automation: Claimed\nClaimed by **@${ghUser}** (instance: ${instanceId}) — assessing...`;
   return postIssueComment(repo, issueNumber, body);
 }
 
