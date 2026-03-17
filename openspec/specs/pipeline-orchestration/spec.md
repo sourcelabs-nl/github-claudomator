@@ -4,7 +4,7 @@
 Orchestrate the end-to-end ticket automation pipeline, managing ticket lifecycle states, spawning pipeline scripts, streaming logs, persisting data, and ensuring robust recovery from failures.
 ## Requirements
 ### Requirement: Auto-assess, manual-plan pipeline
-Importing tickets SHALL automatically trigger assessment. The user MUST explicitly click "Start" on an `assessed` or `blocked` ticket to begin planning. The user MUST explicitly click "Implement" to begin implementation. For assessed tickets, the user MAY choose to implement directly (skipping planning) or to plan first — both options SHALL be available regardless of the assessed complexity.
+Importing tickets SHALL automatically trigger assessment. The user MUST explicitly click "Plan" on an `assessed` or `blocked` ticket to begin planning. The user MUST explicitly click "Implement" to begin implementation. For assessed tickets, the user MAY choose to implement directly (skipping planning) or to plan first — both options SHALL be available regardless of the assessed complexity.
 
 #### Scenario: Imported tickets are auto-assessed
 - **WHEN** tickets are imported via "Refresh"
@@ -12,7 +12,7 @@ Importing tickets SHALL automatically trigger assessment. The user MUST explicit
 
 #### Scenario: Planning requires explicit start
 - **WHEN** a ticket is in `assessed` or `blocked` state
-- **THEN** planning only begins when the user clicks "Start"
+- **THEN** planning only begins when the user clicks "Plan"
 
 #### Scenario: Implementation requires explicit approval
 - **WHEN** a ticket is in `plan_ready` state
@@ -64,7 +64,7 @@ All `claude -p` invocations MUST have sandbox enabled in the Claude Code setting
 The dashboard's runner module SHALL spawn pipeline scripts as detached child processes, capturing stdout/stderr. The runner SHALL accept an optional `ticketId` parameter to stream output chunks to the `ticket_logs` database table in real-time. Process PIDs are stored in the database for interrupt and recovery support.
 
 #### Scenario: Runner spawns planning
-- **WHEN** the user clicks "Start" on an assessed ticket
+- **WHEN** the user clicks "Plan" on an assessed ticket
 - **THEN** the runner spawns `scripts/plan-ticket.sh` with the ticket data and streams output to the ticket's log
 
 #### Scenario: Runner spawns implementation
@@ -107,7 +107,7 @@ The system SHALL maintain a SQLite database with:
 
 Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, implemented, blocked, dismissed, archived.
 
-The database uses WAL mode for concurrent read/write access. Migrations are handled inline — new columns are added on startup if they don't exist.
+The database uses WAL mode for concurrent read/write access. Migrations are handled by Drizzle ORM — `migrate()` is called on startup to apply any pending migrations from `dashboard/drizzle/`.
 
 #### Scenario: Ticket record created on import
 - **WHEN** a new ticket is imported
@@ -207,7 +207,7 @@ The `claude-stream.sh` wrapper SHALL extract and log the cost (in USD) and durat
 The verification step SHALL instruct Claude Code to fix ALL issues found, including minor, cosmetic, and non-blocking ones. Verification MUST NOT leave suggestions for later.
 
 #### Scenario: Minor issues fixed during verification
-- **WHEN** `/opsx:verify` finds minor issues (e.g., misleading translation keys, naming inconsistencies)
+- **WHEN** `/openspec-verify-change` finds minor issues (e.g., misleading translation keys, naming inconsistencies)
 - **THEN** Claude fixes them immediately rather than flagging them as non-blocking
 
 ### Requirement: Destructive actions require user consent

@@ -21,7 +21,7 @@ The system SHALL clean up any pre-existing worktree and local branch before crea
 - **THEN** the worktree is created tracking the existing remote branch (preserving previous work)
 
 ### Requirement: Generate OpenSpec plan using Claude Code headless
-The system SHALL invoke Claude Code in headless mode (`claude -p`) from the ticket's worktree, running `/opsx:ff` with the ticket description to produce OpenSpec artifacts (proposal, design, specs, tasks). The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis.
+The system SHALL invoke Claude Code in headless mode (`claude -p`) from the ticket's worktree, running `/openspec-ff-change` with the ticket description to produce OpenSpec artifacts (proposal, design, specs, tasks). The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis.
 
 #### Scenario: Successful plan generation
 - **WHEN** a ticket is planned

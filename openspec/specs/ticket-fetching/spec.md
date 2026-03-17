@@ -4,7 +4,7 @@
 Fetch tickets from a GitHub Project (v2) board, import them into the local database, manage repository cloning, and handle project board status updates.
 ## Requirements
 ### Requirement: Fetch tickets from GitHub Project board
-The system SHALL read tickets from a configured GitHub Project (v2) board's "Ready" column using the GitHub GraphQL API via `gh api graphql` with the organization-level query. It SHALL return the issue number, title, body, and comment thread for each ticket.
+The system SHALL read tickets from a configured GitHub Project (v2) board's "Ready" column using the `gh project item-list` CLI command. It SHALL return the issue number, title, body, and comment thread for each ticket.
 
 #### Scenario: Tickets exist in Ready column
 - **WHEN** the fetch runs against a configured project board
@@ -59,20 +59,31 @@ The system SHALL clone the target repository into `work/<repo-name>/` if it does
 - **THEN** the system fetches the latest changes
 
 ### Requirement: Configuration via config.yaml
-The system SHALL read target repo URL, project number, column name mappings, pipeline settings, and dashboard port from `config.yaml` at the project root. Column names are configured under `target.columns` with keys `ready` and `in_progress`. Pipeline settings include `max_concurrent_pipelines` (default 3), `max_impl_attempts` (default 3), and `max_verify_attempts` (default 2).
+The system SHALL read target repo URLs, project numbers, column name mappings, pipeline settings, and dashboard port from `config.yaml` at the project root. Multiple targets are configured as a `targets:` array, where each entry specifies `repo`, `project_number`, `project_name` (optional), and `columns` with keys `ready` and `in_progress`. A single `target:` (singular) entry is also accepted for backward compatibility. Pipeline settings include `max_concurrent_pipelines` (default 3), `max_impl_attempts` (default 3), and `max_verify_attempts` (default 2).
 
-#### Scenario: Valid config
-- **WHEN** `config.yaml` contains `target.repo`, `target.project_number`, `target.columns.ready`, and `target.columns.in_progress`
-- **THEN** the system uses these values to query the correct project board and move tickets between columns
+#### Scenario: Valid config with multiple targets
+- **WHEN** `config.yaml` contains a `targets` array with entries containing `repo`, `project_number`, `columns.ready`, and `columns.in_progress`
+- **THEN** the system uses these values to query the correct project boards and move tickets between columns
+
+#### Scenario: Backward-compatible single target config
+- **WHEN** `config.yaml` contains a single `target:` entry instead of `targets:` array
+- **THEN** the system treats it as a single-element targets array
 
 #### Scenario: Config example
 ```yaml
-target:
-  repo: "org/repo"
-  project_number: 4
-  columns:
-    ready: "Ready"
-    in_progress: "In progress"
+targets:
+  - repo: "org/repo"
+    project_name: "My Project"
+    project_number: 4
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
+  - repo: "org/other-repo"
+    project_name: "Other Project"
+    project_number: 5
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
 pipeline:
   max_concurrent_pipelines: 3
   max_impl_attempts: 3
@@ -82,7 +93,7 @@ dashboard:
 ```
 
 ### Requirement: Fetch includes project item IDs
-The GraphQL query SHALL return the project item ID for each issue, enabling the system to update the item's status on the project board.
+The `gh project item-list` output SHALL include the project item ID for each issue, enabling the system to update the item's status on the project board.
 
 #### Scenario: Item IDs returned
 - **WHEN** tickets are fetched from the project board
@@ -95,11 +106,23 @@ The system SHALL provide a `findProjectItemId` function that queries the project
 - **WHEN** a ticket needs to be moved on the project board but has no cached item ID
 - **THEN** the system queries the project board to find the item ID
 
+### Requirement: Add individual ticket from Ready column
+The dashboard SHALL provide a `POST /api/add-ticket` endpoint that adds a single issue (by number and repo) from the project board's Ready column. The endpoint fetches all Ready column issues, finds the matching issue, and upserts it into the database in `queued` state.
+
+#### Scenario: Ticket added from Ready column
+- **WHEN** a POST request is sent with a valid `issue_number` and `repo`
+- **THEN** the issue is fetched from the Ready column and added to the database in `queued` state
+- **AND** a notification is created
+
+#### Scenario: Issue not in Ready column
+- **WHEN** the specified issue is not found in the Ready column
+- **THEN** the endpoint returns a 404 error
+
 ### Requirement: Move ticket to "In Progress" on project board
-The system SHALL move a ticket's status on the GitHub Project board to the configured `in_progress` column when the user clicks "Start" (from `assessed` or `blocked` state). This uses the GitHub GraphQL mutation `updateProjectV2ItemFieldValue`.
+The system SHALL move a ticket's status on the GitHub Project board to the configured `in_progress` column when the user clicks "Plan" (from `assessed` or `blocked` state). This uses `gh project` CLI commands to update the item's Status field.
 
 #### Scenario: Ticket moved to In Progress
-- **WHEN** the user clicks "Start" on an assessed or blocked ticket
+- **WHEN** the user clicks "Plan" on an assessed or blocked ticket
 - **THEN** the ticket is moved to the "In Progress" column on the GitHub Project board
 
 #### Scenario: Move fails gracefully

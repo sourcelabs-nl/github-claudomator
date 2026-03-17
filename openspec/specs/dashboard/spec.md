@@ -358,7 +358,7 @@ The dashboard SHALL provide a "Dismiss" option in the context menu for tickets i
 - **THEN** the inline actions, status line, and log panel are all hidden — matching the archived ticket appearance
 
 ### Requirement: Retry blocked tickets
-The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. The retry action auto-detects which pipeline stage to resume (assessment, planning, or implementation) based on the ticket's existing data, and the button label reflects this ("Retry Assess", "Retry Plan", "Retry Implement").
+The dashboard SHALL provide a "Retry" button for tickets in `blocked`, `implementing`, `implemented`, or `plan_ready` state. The retry action auto-detects which pipeline stage to resume (assessment, planning, or implementation) based on the ticket's existing data, and the button label reflects this ("Retry Assess", "Retry Plan", "Retry Implement"). The `implementing` state supports recovery of interrupted processes; `implemented` and `plan_ready` support user-triggered retries via the Instruct action.
 
 #### Scenario: User retries a blocked ticket
 - **WHEN** the user clicks "Retry" on a ticket in `blocked` state
@@ -371,13 +371,14 @@ The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. The
 - **WHEN** a blocked ticket has neither → retry triggers assessment
 
 ### Requirement: Restart tickets
-The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, `implemented`, `queued`, or `archived` state. Restarting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before restarting. The confirmation message SHALL state: "Close the PR, delete the branch, and re-assess from scratch. Continue?"
+The dashboard SHALL provide a "Restart" option (via menu) for tickets in `assessed`, `needs_clarification`, `plan_ready`, `blocked`, `implemented`, `queued`, or `archived` state. Restarting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before restarting. The confirmation message SHALL state: "Close the PR, delete the branch, and re-assess from scratch. Continue?"
 
 #### Scenario: User restarts a ticket
 - **WHEN** the user clicks "Restart" and confirms
 - **THEN** the PR is closed, the remote and local branch are deleted, the worktree is removed
 - **AND** all ticket state is cleared (summaries, comment IDs, PR URL, questions, feedback)
 - **AND** logs are cleared
+- **AND** the ticket is moved back to the "Ready" column on the GitHub Project board
 - **AND** the ticket state is reset to `queued`
 
 #### Scenario: Re-assessment after restart
@@ -471,7 +472,7 @@ The `start.sh` and `stop.sh` scripts SHALL read the `dashboard.port` value from 
 - **THEN** both scripts default to port 3000
 
 ### Requirement: Display complexity recommendation
-The dashboard SHALL display the ticket's complexity classification on assessed tickets. The recommended action ("Plan" or "Implement") SHALL be visually emphasized based on the complexity value. When complexity is `"simple"`, the "Implement" button is visually emphasized. When complexity is `"complex"`, the "Start" (plan) button is visually emphasized.
+The dashboard SHALL display the ticket's complexity classification on assessed tickets. The recommended action ("Plan" or "Implement") SHALL be visually emphasized based on the complexity value. When complexity is `"simple"`, the "Implement" button is visually emphasized. When complexity is `"complex"`, the "Plan" button is visually emphasized.
 
 #### Scenario: Simple ticket highlights Implement button
 - **WHEN** an assessed ticket has `complexity: "simple"`
@@ -479,7 +480,7 @@ The dashboard SHALL display the ticket's complexity classification on assessed t
 
 #### Scenario: Complex ticket highlights Plan button
 - **WHEN** an assessed ticket has `complexity: "complex"`
-- **THEN** the "Start" (plan) button is visually emphasized as the recommended action
+- **THEN** the "Plan" button is visually emphasized as the recommended action
 
 #### Scenario: No complexity value shows both equally
 - **WHEN** an assessed ticket has no complexity value (legacy ticket)
@@ -514,7 +515,7 @@ The dashboard SHALL display a flow indicator on assessed tickets showing which p
 #### Scenario: Direct flow indicator for complex non-OpenSpec ticket
 - **WHEN** a ticket has `complexity = "complex"` and `openspec_available = false`
 - **THEN** the flow indicator shows "Direct" as recommended with "Complex" as secondary context
-- **AND** a warning is shown: "Planning unavailable — OpenSpec not detected in this repo"
+- **AND** clicking "Plan" shows an opt-in provisioning confirm dialog (see "Opt-in provisioning confirm dialog" requirement)
 
 ### Requirement: Opt-in provisioning confirm dialog
 The dashboard SHALL show a confirmation dialog when a user clicks "Plan" on a ticket where `openspec_available = false`. The dialog explains that OpenSpec skills will be provisioned into the worktree for planning purposes only and won't be committed to the repo.
@@ -579,8 +580,8 @@ The dashboard database initialization in `getDb()` SHALL replace all inline `ALT
 - **AND** `migrate()` is called to apply any pending migrations
 - **AND** no inline `ALTER TABLE` or `CREATE TABLE` statements are executed in `db.ts`
 
-#### Scenario: Existing query functions unchanged
+#### Scenario: All queries use Drizzle ORM
 - **WHEN** any query function (getAllTickets, getTicketById, upsertTicket, etc.) is called
-- **THEN** it continues to use `better-sqlite3` prepared statements directly
-- **AND** no Drizzle query builder is used for data access
+- **THEN** it uses the Drizzle ORM type-safe query builder for data access
+- **AND** no raw SQL with `prepare()` or `exec()` is used
 
