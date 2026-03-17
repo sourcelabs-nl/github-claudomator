@@ -83,9 +83,10 @@ function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "assessed") {
     const isOpenSpec = ticket.openspec_available === "true";
     const isComplex = ticket.complexity === "complex";
-    if (!isOpenSpec && isComplex) return "Complex ticket \u2014 planning unavailable (OpenSpec not detected in this repo).";
-    if (!isOpenSpec) return "Assessment complete. Ready to implement.";
-    return "Assessment complete. Choose Plan or Implement.";
+    if (isComplex && isOpenSpec) return "Assessment complete. Complex ticket with OpenSpec available. Plan first to generate a structured specification before implementing.";
+    if (isComplex) return "Assessment complete. Complex ticket without OpenSpec. Consider planning first to break it down, or implement directly with careful instructions.";
+    if (isOpenSpec) return "Assessment complete. Simple ticket — implement directly for a quick turnaround, or plan if you want a structured approach.";
+    return "Assessment complete. Simple and straightforward — implement directly for the fastest turnaround.";
   }
   if (ticket.state === "needs_clarification" && ticket.questions) {
     const count = ticket.questions.split("\n").filter((q) => q.trim()).length;
@@ -1096,11 +1097,6 @@ export default function Home() {
 
           return (
             <>
-              {/* Flow indicator */}
-              <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${flowColor}`}>
-                {flowLabel === "Direct" ? "\u26A1" : "\uD83D\uDCCB"} {flowLabel}
-                {ticket.complexity && <span className="opacity-60"> · {ticket.complexity === "simple" ? "Simple" : "Complex"}</span>}
-              </span>
               {/* Plan button: shown when OpenSpec available or complex non-OpenSpec (opt-in) */}
               {showPlan && (
                 <button
@@ -1743,6 +1739,19 @@ export default function Home() {
                         #{ticket.issue_number}
                       </a>
                       <span className="font-medium">{ticket.title}</span>
+                      {ticket.state === "assessed" && (() => {
+                        const recommendOpenSpec = ticket.openspec_available === "true" && ticket.complexity === "complex";
+                        const flowLabel = recommendOpenSpec ? "OpenSpec" : "Direct";
+                        const flowColor = recommendOpenSpec
+                          ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
+                          : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400";
+                        return (
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${flowColor}`}>
+                            {flowLabel === "Direct" ? "\u26A1" : "\uD83D\uDCCB"} {flowLabel}
+                            {ticket.complexity && <span className="opacity-60"> · {ticket.complexity === "simple" ? "Simple" : "Complex"}</span>}
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div className="flex items-center gap-2">
                       {isAnyAction(ticket.id) && !isActiveState(ticket.state, ticket.pid) && <Spinner className="w-3 h-3 text-gray-400" />}
@@ -1766,18 +1775,18 @@ export default function Home() {
                     </div>
                   </div>
 
-                  {/* Inline actions + status line */}
+                  {/* Status guidance */}
+                  {(() => {
+                    const status = getTicketStatusLine(ticket);
+                    return status ? (
+                      <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">{status}</p>
+                    ) : null;
+                  })()}
+
+                  {/* Inline actions */}
                   {ticket.state !== "archived" && ticket.state !== "dismissed" && (
                     <div className="mt-3 flex items-center justify-between">
                       {renderTicketActions(ticket)}
-                      {(() => {
-                        const status = getTicketStatusLine(ticket);
-                        return status ? (
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {status}
-                          </span>
-                        ) : null;
-                      })()}
                     </div>
                   )}
 
