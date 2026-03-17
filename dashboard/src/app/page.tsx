@@ -1116,7 +1116,11 @@ export default function Home() {
                 </button>
               )}
               <button
-                onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isOpenSpec && !window.confirm("OpenSpec is available but no plan has been created. Implementing directly will skip structured specification, verification, and archiving. Continue without planning?")) return;
+                  setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" });
+                }}
                 disabled={isAnyAction(ticket.id)}
                 className={`${btnClass} ${!recommendOpenSpec ? "bg-green-600 hover:bg-green-700 ring-2 ring-green-400" : "bg-green-500 hover:bg-green-600"}`}
               >

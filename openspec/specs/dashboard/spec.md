@@ -102,6 +102,17 @@ The dashboard SHALL require explicit user action to start planning. A "Plan" but
 - **WHEN** a ticket has `openspec_available = false` and `complexity = "complex"`
 - **THEN** the "Implement" button is visually emphasized as the recommended action
 
+#### Scenario: Confirm dialog when implementing directly with OpenSpec available
+- **WHEN** the user clicks "Implement" on a ticket in `assessed` state
+- **AND** the ticket has `openspec_available = true`
+- **THEN** a confirm dialog is shown: "OpenSpec is available but no plan has been created. Implementing directly will skip structured specification, verification, and archiving. Continue without planning?"
+- **AND** the user must confirm before the implementation dialog opens
+
+#### Scenario: No confirm dialog when implementing without OpenSpec
+- **WHEN** the user clicks "Implement" on a ticket in `assessed` state
+- **AND** the ticket has `openspec_available = false`
+- **THEN** the implementation dialog opens immediately without a confirmation prompt
+
 ### Requirement: Review plan via draft PR
 The dashboard SHALL show a "Review Plan PR" link for tickets in `plan_ready` state, pointing to the draft PR on GitHub that contains the OpenSpec artifacts.
 
