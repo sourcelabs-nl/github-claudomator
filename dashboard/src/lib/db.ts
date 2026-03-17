@@ -67,6 +67,9 @@ export function getDb(): Database.Database {
     if (!columns.some((c) => c.name === "implementation_summary")) {
       _db.exec("ALTER TABLE tickets ADD COLUMN implementation_summary TEXT");
     }
+    if (!columns.some((c) => c.name === "complexity")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN complexity TEXT");
+    }
     // Rename state: pr_created → implemented
     _db.exec("UPDATE tickets SET state = 'implemented' WHERE state = 'pr_created'");
     _db.exec("UPDATE notifications SET event_type = 'implemented' WHERE event_type = 'pr_created'");
@@ -105,6 +108,7 @@ export interface Ticket {
   description: string | null;
   assessment_summary: string | null;
   implementation_summary: string | null;
+  complexity: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -139,7 +143,7 @@ export function upsertTicket(issueNumber: number, repo: string, title: string, s
   return db.prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?").get(issueNumber, repo) as Ticket;
 }
 
-export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string }): void {
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string; complexity?: string }): void {
   const sets = ["state = ?", "updated_at = datetime('now')"];
   const params: unknown[] = [state];
 
@@ -174,6 +178,10 @@ export function updateTicketState(id: number, state: TicketState, extra?: { plan
   if (extra?.implementation_summary !== undefined) {
     sets.push("implementation_summary = ?");
     params.push(extra.implementation_summary);
+  }
+  if (extra?.complexity !== undefined) {
+    sets.push("complexity = ?");
+    params.push(extra.complexity);
   }
   params.push(id);
 

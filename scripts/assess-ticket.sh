@@ -83,8 +83,21 @@ ${BODY}
 Comments:
 ${COMMENTS}${IMAGE_PROMPT}
 
+PHASE 3 — COMPLEXITY CLASSIFICATION (clear tickets only)
+If the ticket passed Phase 2 as clear, classify its complexity as \"simple\" or \"complex\".
+
+A ticket is \"simple\" ONLY when ALL of the following are true:
+- The implementation touches 1-2 files
+- There are 1-3 concrete implementation steps
+- The change is a bug fix, typo correction, config change, or small behavioral tweak
+- No new APIs, data model changes, or new dependencies are introduced
+- The change is low risk — easy to review and revert
+
+If ANY criterion is not met, or if you are unsure, classify as \"complex\".
+When in doubt, always default to \"complex\".
+
 Respond with ONLY a JSON object (no markdown, no code fences):
-- If clear: {\"status\": \"clear\", \"summary\": \"<detailed summary>\", \"steps\": [\"<step 1>\", \"<step 2>\", ...], \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
+- If clear: {\"status\": \"clear\", \"complexity\": \"simple|complex\", \"summary\": \"<detailed summary>\", \"steps\": [\"<step 1>\", \"<step 2>\", ...], \"assumptions\": [\"<assumption 1>\", \"<assumption 2>\"]}
 - If unclear: {\"status\": \"needs_clarification\", \"questions\": [\"<specific question 1>\", ...], \"assumptions\": [\"<assumption 1>\", ...]}
 - If rejected (bug reports only): {\"status\": \"rejected\", \"reason\": \"<explanation for the issue author>\", \"evidence\": [\"<file:line references>\"]}
 

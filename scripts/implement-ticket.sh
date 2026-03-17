@@ -5,6 +5,7 @@ ISSUE_NUMBER="$1"
 TITLE="$2"
 INSTRUCTIONS="${3:-}"
 REPO="${REPO:-}"
+ASSESSMENT_SUMMARY="${ASSESSMENT_SUMMARY:-}"
 
 # Allow nested claude invocation
 unset CLAUDECODE 2>/dev/null || true
@@ -30,22 +31,25 @@ elif [ "$(cd "$WORKTREE_DIR" && basename "$(git rev-parse --show-toplevel 2>/dev
 fi
 
 if [ "$NEEDS_RECREATE" = true ]; then
-  echo "Recreating worktree from remote branch..." >&2
   if [ ! -d "$WORK_DIR" ]; then
     echo '{"status": "error", "error": "Target repo not cloned. Run planning first."}'
     exit 1
   fi
   cd "$WORK_DIR"
   git fetch origin --prune 2>&1 >&2
-  if ! git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
-    echo '{"status": "error", "error": "Remote branch not found. Run planning first."}'
-    exit 1
-  fi
   # Clean up stale worktree/branch refs
   git worktree prune 2>&1 >&2 || true
   git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
   mkdir -p "$PROJECT_ROOT/work/worktrees"
-  git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${BRANCH_NAME}" 2>&1 >&2
+  if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
+    echo "Recreating worktree from remote branch..." >&2
+    git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${BRANCH_NAME}" 2>&1 >&2
+  else
+    # Direct implementation — create fresh branch from default branch
+    echo "Creating fresh worktree from default branch..." >&2
+    DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+    git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
+  fi
 fi
 
 cd "$WORKTREE_DIR"
@@ -73,7 +77,24 @@ if [ -n "$INSTRUCTIONS" ]; then
 "
 fi
 
-PROMPT="${INSTRUCTIONS_BLOCK}Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results. Then proceed with: /opsx:apply ${CHANGE_NAME} — After completing all tasks: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing. CRITICAL: You MUST NOT finish with broken tests or non-compiling code. If tests fail or the code does not compile, keep fixing until everything passes. Do not stop and report success while there are compilation errors or test failures — iterate until the build is fully green."
+# Determine if this is a direct implementation (from assessment, no OpenSpec artifacts)
+DIRECT_IMPL=false
+if [ -n "$ASSESSMENT_SUMMARY" ]; then
+  DIRECT_IMPL=true
+fi
+
+QUALITY_CHECKS="Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results."
+QUALITY_SUFFIX="After completing all changes: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing. CRITICAL: You MUST NOT finish with broken tests or non-compiling code. If tests fail or the code does not compile, keep fixing until everything passes. Do not stop and report success while there are compilation errors or test failures — iterate until the build is fully green."
+
+if [ "$DIRECT_IMPL" = true ]; then
+  PROMPT="${INSTRUCTIONS_BLOCK}${QUALITY_CHECKS} Then implement the following change. Do NOT expand scope beyond what is described.
+
+${ASSESSMENT_SUMMARY}
+
+${QUALITY_SUFFIX}"
+else
+  PROMPT="${INSTRUCTIONS_BLOCK}${QUALITY_CHECKS} Then proceed with: /opsx:apply ${CHANGE_NAME} — ${QUALITY_SUFFIX}"
+fi
 MAX_IMPL_ATTEMPTS=$(grep 'max_impl_attempts:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}')
 MAX_IMPL_ATTEMPTS="${MAX_IMPL_ATTEMPTS:-3}"
 for impl_attempt in $(seq 1 $MAX_IMPL_ATTEMPTS); do
@@ -99,50 +120,64 @@ cd "$WORKTREE_DIR"
 git add -A 2>&1 >&2
 git commit -m "impl: implement #${ISSUE_NUMBER} — ${TITLE}" 2>&1 >&2 || true
 
-# Verify implementation — retry up to 2 times if issues found
-MAX_VERIFY_ATTEMPTS=$(grep 'max_verify_attempts:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}')
-MAX_VERIFY_ATTEMPTS="${MAX_VERIFY_ATTEMPTS:-2}"
-for attempt in $(seq 1 $MAX_VERIFY_ATTEMPTS); do
-  echo "Verifying implementation (attempt ${attempt}/${MAX_VERIFY_ATTEMPTS})..." >&2
+# Verify and archive — only for OpenSpec-based implementation
+if [ "$DIRECT_IMPL" = false ]; then
+  # Verify implementation — retry up to 2 times if issues found
+  MAX_VERIFY_ATTEMPTS=$(grep 'max_verify_attempts:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}')
+  MAX_VERIFY_ATTEMPTS="${MAX_VERIFY_ATTEMPTS:-2}"
+  for attempt in $(seq 1 $MAX_VERIFY_ATTEMPTS); do
+    echo "Verifying implementation (attempt ${attempt}/${MAX_VERIFY_ATTEMPTS})..." >&2
+    cd "$WORKTREE_DIR"
+    VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "When verifying, fix ALL issues you find — including minor, cosmetic, and non-blocking ones (e.g. misleading translation keys, naming inconsistencies, missing edge cases). Do not leave suggestions for later. /opsx:verify ${CHANGE_NAME}") || true
+    echo "Verification finished." >&2
+
+    # Check if verify found issues (look for files changed)
+    if git diff --quiet && git diff --cached --quiet; then
+      echo "Verification passed — no fixes needed." >&2
+      break
+    else
+      echo "Verification found issues — committing fixes..." >&2
+      git add -A 2>&1 >&2
+      git commit -m "fix: verification fixes for #${ISSUE_NUMBER} — ${TITLE} (attempt ${attempt})" 2>&1 >&2 || true
+    fi
+  done
+
+  # Archive the change
   cd "$WORKTREE_DIR"
-  VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "When verifying, fix ALL issues you find — including minor, cosmetic, and non-blocking ones (e.g. misleading translation keys, naming inconsistencies, missing edge cases). Do not leave suggestions for later. /opsx:verify ${CHANGE_NAME}") || true
-  echo "Verification finished." >&2
-
-  # Check if verify found issues (look for files changed)
-  if git diff --quiet && git diff --cached --quiet; then
-    echo "Verification passed — no fixes needed." >&2
-    break
-  else
-    echo "Verification found issues — committing fixes..." >&2
+  echo "Archiving change..." >&2
+  "$SCRIPT_DIR/claude-stream.sh" "/opsx:archive ${CHANGE_NAME}" >/dev/null || true
+  if ! git diff --quiet || ! git diff --cached --quiet; then
     git add -A 2>&1 >&2
-    git commit -m "fix: verification fixes for #${ISSUE_NUMBER} — ${TITLE} (attempt ${attempt})" 2>&1 >&2 || true
+    git commit -m "chore: archive openspec change for #${ISSUE_NUMBER}" 2>&1 >&2 || true
   fi
-done
-
-# Archive the change
-cd "$WORKTREE_DIR"
-echo "Archiving change..." >&2
-"$SCRIPT_DIR/claude-stream.sh" "/opsx:archive ${CHANGE_NAME}" >/dev/null || true
-if ! git diff --quiet || ! git diff --cached --quiet; then
-  git add -A 2>&1 >&2
-  git commit -m "chore: archive openspec change for #${ISSUE_NUMBER}" 2>&1 >&2 || true
+  echo "Archive complete." >&2
+else
+  echo "Direct implementation — skipping verify and archive." >&2
 fi
-echo "Archive complete." >&2
 
-# Push and mark PR as ready for review
+# Push and create/update PR
 cd "$WORKTREE_DIR"
 git pull --rebase 2>&1 >&2 || true
-git push 2>&1 >&2 || true
-gh pr ready "$BRANCH_NAME" --repo "$REPO" 2>&1 >&2 || true
+git push -u origin "$BRANCH_NAME" 2>&1 >&2 || true
 
-# Get PR URL
+# Check if PR exists; if not (direct implementation), create one
 PR_URL=$(gh pr view "$BRANCH_NAME" --repo "$REPO" --json url,state --jq 'select(.state == "OPEN") | .url' 2>/dev/null) || true
+if [ -z "$PR_URL" ]; then
+  echo "Creating PR..." >&2
+  PR_URL=$(gh pr create --repo "$REPO" --head "$BRANCH_NAME" --title "impl: implement #${ISSUE_NUMBER} — ${TITLE}" --body "Automated implementation for #${ISSUE_NUMBER}" 2>/dev/null | tail -1) || true
+else
+  gh pr ready "$BRANCH_NAME" --repo "$REPO" 2>&1 >&2 || true
+fi
 
 # Build summary from implementation + verify results
-FULL_OUTPUT="${RESULT}
+if [ "$DIRECT_IMPL" = false ]; then
+  FULL_OUTPUT="${RESULT}
 
 --- Verification ---
 ${VERIFY_RESULT:-no verification output}"
+else
+  FULL_OUTPUT="${RESULT}"
+fi
 SUMMARY="${FULL_OUTPUT: -3000}"
 
 if [ -n "$PR_URL" ]; then

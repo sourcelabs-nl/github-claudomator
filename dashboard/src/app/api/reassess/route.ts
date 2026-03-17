@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
 
   // Clear — mark as assessed
   const summary = formatAssessmentSummary(assessment);
-  updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
+  updateTicketState(ticket.id, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
   addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
 
   try {

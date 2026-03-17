@@ -126,7 +126,7 @@ async function assessSingleTicket(
       } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
     } else {
       const summary = formatAssessmentSummary(assessment);
-      updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
+      updateTicketState(ticket.id, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
       addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
 
       try {

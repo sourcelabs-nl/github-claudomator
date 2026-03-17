@@ -11,16 +11,20 @@ export async function POST(req: NextRequest) {
 
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  if (ticket.state !== "plan_ready") {
-    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', not 'plan_ready'` }, { status: 400 });
+  if (ticket.state !== "plan_ready" && ticket.state !== "assessed") {
+    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected 'plan_ready' or 'assessed'` }, { status: 400 });
   }
 
-  updateTicketState(ticket.id, "approved");
-  addNotification(ticket.id, "approved", `Plan approved for #${ticket.issue_number}`);
+  const directImplement = ticket.state === "assessed";
+
+  if (!directImplement) {
+    updateTicketState(ticket.id, "approved");
+    addNotification(ticket.id, "approved", `Plan approved for #${ticket.issue_number}`);
+  }
 
   // Trigger implementation asynchronously
   updateTicketState(ticket.id, "implementing");
-  addNotification(ticket.id, "implementing", `Implementation started for #${ticket.issue_number}`);
+  addNotification(ticket.id, "implementing", `${directImplement ? "Direct implementation" : "Implementation"} started for #${ticket.issue_number}`);
 
   const target = getTargetForRepo(ticket.repo);
   appendStageDivider(ticket.id, "Implementation");
@@ -40,11 +44,17 @@ export async function POST(req: NextRequest) {
     addNotification(ticket.id, "implementing", `Warning: failed to move #${ticket.issue_number} to "${target.columns.in_progress}" on project board`);
   }
 
-  runScript("implement-ticket.sh", [
+  const scriptArgs = [
     String(ticket.issue_number),
     ticket.title,
     ...(instructions ? [String(instructions)] : []),
-  ], { REPO: target.repo }, ticket.id).then((result) => {
+  ];
+  const scriptEnv: Record<string, string> = { REPO: target.repo };
+  if (directImplement && ticket.assessment_summary) {
+    scriptEnv.ASSESSMENT_SUMMARY = ticket.assessment_summary;
+  }
+
+  runScript("implement-ticket.sh", scriptArgs, scriptEnv, ticket.id).then((result) => {
     let impl;
     try {
       impl = parseLastJson(result.stdout);

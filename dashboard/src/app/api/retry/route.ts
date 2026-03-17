@@ -105,7 +105,7 @@ async function retryAssess(
   }
 
   const summary = formatAssessmentSummary(assessment);
-  updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
+  updateTicketState(ticket.id, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
   addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
 
   try {
@@ -189,7 +189,7 @@ async function retryPlan(
 }
 
 async function retryImplement(
-  ticket: { id: number; issue_number: number; repo: string; title: string },
+  ticket: { id: number; issue_number: number; repo: string; title: string; plan_summary: string | null; assessment_summary: string | null },
   repo: string,
   instructions?: string
 ) {
@@ -197,11 +197,16 @@ async function retryImplement(
   addNotification(ticket.id, "implementing", `Retrying implementation for #${ticket.issue_number}`);
   appendStageDivider(ticket.id, "Retry Implementation");
 
+  const env: Record<string, string> = { REPO: repo };
+  if (!ticket.plan_summary && ticket.assessment_summary) {
+    env.ASSESSMENT_SUMMARY = ticket.assessment_summary;
+  }
+
   runScript("implement-ticket.sh", [
     String(ticket.issue_number),
     ticket.title,
     ...(instructions ? [String(instructions)] : []),
-  ], { REPO: repo }, ticket.id).then((result) => {
+  ], env, ticket.id).then((result) => {
     let impl;
     try {
       impl = parseLastJson(result.stdout);
