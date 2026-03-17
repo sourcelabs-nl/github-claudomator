@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
   let assessment;
   try {
     assessment = parseLastJson(assessResult.stdout);
-    if (assessment.status !== "clear" && assessment.status !== "needs_clarification") {
+    if (assessment.status !== "clear" && assessment.status !== "needs_clarification" && assessment.status !== "rejected") {
       throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
     }
   } catch (err) {
@@ -68,6 +68,15 @@ export async function POST(req: NextRequest) {
     updateTicketState(ticket.id, "blocked", { questions: `Re-assessment failed: ${assessResult.stderr || String(err)}` });
     addNotification(ticket.id, "blocked", `Re-assessment failed for #${ticket.issue_number}`);
     return NextResponse.json({ error: "Assessment failed" }, { status: 500 });
+  }
+
+  if (assessment.status === "rejected") {
+    const reason = assessment.reason ?? "Bug report appears invalid";
+    const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
+    const rejectionSummary = `**Rejected:** ${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
+    updateTicketState(ticket.id, "assessed", { assessment_summary: rejectionSummary });
+    addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
+    return NextResponse.json({ state: "assessed" });
   }
 
   if (assessment.status === "needs_clarification") {

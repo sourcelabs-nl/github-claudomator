@@ -52,6 +52,13 @@ Any destructive or non-reversible action MUST require explicit user consent befo
 
 Never perform these actions automatically in scripts or API endpoints. Always prompt the user for confirmation first.
 
+### Dashboard UI Confirmation Dialogs
+
+Destructive and final UI actions MUST show a `window.confirm()` dialog with a clear description of what will happen:
+- **Restart**: "Close the PR, delete the branch, and re-assess from scratch. Continue?"
+- **Dismiss**: "Clean up the worktree and stop tracking this ticket. Continue?"
+- **Archive**: "Mark this ticket as completed. Continue?"
+
 ## MANDATORY: No Silent Exception Swallowing
 
 Never use `catch { /* best effort */ }` or similar patterns that silently swallow exceptions. All catch blocks MUST log the error with `console.error` so failures are visible in the dashboard logs. Silent catches hide bugs and make debugging impossible.

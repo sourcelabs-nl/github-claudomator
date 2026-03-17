@@ -73,6 +73,8 @@ export function getDb(): Database.Database {
     // Rename state: pr_created → implemented
     _db.exec("UPDATE tickets SET state = 'implemented' WHERE state = 'pr_created'");
     _db.exec("UPDATE notifications SET event_type = 'implemented' WHERE event_type = 'pr_created'");
+    // Migrate rejected → assessed (rejected state removed)
+    _db.exec("UPDATE tickets SET state = 'assessed' WHERE state = 'rejected'");
   }
   return _db;
 }
@@ -88,7 +90,6 @@ export type TicketState =
   | "implementing"
   | "implemented"
   | "blocked"
-  | "rejected"
   | "dismissed"
   | "archived";
 

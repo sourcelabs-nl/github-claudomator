@@ -55,7 +55,7 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
   implementing: { label: "Implementing", color: "bg-indigo-600" },
   implemented: { label: "Implemented", color: "bg-emerald-600" },
   blocked: { label: "Blocked", color: "bg-red-600" },
-  rejected: { label: "Rejected", color: "bg-gray-600" },
+
   dismissed: { label: "Dismissed", color: "bg-gray-400" },
   archived: { label: "Archived", color: "bg-gray-500" },
 };
@@ -74,27 +74,21 @@ const STATE_SORT_ORDER: Record<string, number> = {
   approved: 7,
   implemented: 8,
   blocked: 9,
-  rejected: 10,
-  dismissed: 11,
-  archived: 12,
+  dismissed: 10,
+  archived: 11,
 };
 
 function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "assessed") return "Assessment complete. Choose Plan or Implement.";
   if (ticket.state === "needs_clarification" && ticket.questions) {
     const count = ticket.questions.split("\n").filter((q) => q.trim()).length;
-    return `${count} question${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} answering. Click Provide Feedback to respond.`;
+    return `${count} question${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} answering. Click Answer Questions to respond.`;
   }
   if (ticket.state === "assessing") return "Claude is analyzing the ticket and codebase\u2026";
   if (ticket.state === "planning") return "Claude is generating OpenSpec plan artifacts\u2026";
   if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
   if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
   if (ticket.state === "implemented") return "Implementation complete. Review the PR and merge or archive.";
-  if (ticket.state === "rejected") {
-    const reason = ticket.questions?.split("\n").find((l) => l.trim())?.trim() ?? "Bug report appears invalid";
-    const short = reason.length > 120 ? reason.slice(0, 120) + "\u2026" : reason;
-    return `Rejected: ${short}`;
-  }
   if (ticket.state === "blocked") {
     const reason = ticket.questions?.split("\n").find((l) => l.trim())?.trim() ?? "Unknown error";
     const short = reason.length > 120 ? reason.slice(0, 120) + "\u2026" : reason;
@@ -120,13 +114,8 @@ interface MenuLink {
 type MenuItem = MenuAction | MenuLink;
 
 const menuIcons = {
-  feedback: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" /></svg>,
-  reassess: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" /></svg>,
   sync: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>,
-  externalLink: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" /></svg>,
-  reject: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>,
   restart: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>,
-  reimplement: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M11.42 15.17 17.25 21A2.652 2.652 0 0 0 21 17.25l-5.877-5.877M11.42 15.17l2.496-3.03c.317-.384.74-.626 1.208-.766M11.42 15.17l-4.655 5.653a2.548 2.548 0 1 1-3.586-3.586l5.653-4.655m5.083-.577 3.358-3.358A1.83 1.83 0 0 0 14.56 6.3l-3.359 3.359m3.094 3.511c.063.15.098.317.098.49 0 .9-.448 1.334-1.177 1.694" /></svg>,
   dismiss: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636" /></svg>,
 };
 
@@ -154,7 +143,7 @@ function TicketMenu({ items, size = "sm", align = "left" }: { items: MenuItem[];
         &#8943;
       </button>
       {open && (
-        <div className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1 w-44 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10 py-1`}>
+        <div className={`absolute ${align === "right" ? "right-0" : "left-0"} top-full mt-1 w-52 bg-white border border-gray-200 dark:bg-gray-800 dark:border-gray-600 rounded-lg shadow-xl z-10 py-1`}>
           {items.map((item, i) =>
             item.href ? (
               <a
@@ -739,28 +728,81 @@ function ImplementDialog({ title, onSubmit, onClose }: {
   );
 }
 
-function FeedbackDialog({ ticket, onSubmit, onFeedbackOnly, onClose, disabled }: {
+const INSTRUCT_CONSEQUENCE: Record<string, string> = {
+  assessed: "re-assess this ticket",
+  plan_ready: "re-plan this ticket",
+  implemented: "re-implement this ticket",
+  blocked: "retry from where it failed",
+};
+
+function InstructDialog({ ticket, onSubmit, onClose }: {
   ticket: Ticket;
-  onSubmit?: (feedback: string) => void;
-  onFeedbackOnly: (feedback: string) => void;
+  onSubmit: (instructions: string) => void;
+  onClose: () => void;
+}) {
+  const [instructions, setInstructions] = useState("");
+  const consequence = INSTRUCT_CONSEQUENCE[ticket.state] ?? "re-run the current phase";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
+      <div
+        className="bg-white border border-gray-200 dark:bg-gray-900 dark:border-gray-700 rounded-xl shadow-2xl w-full max-w-lg mx-4 flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
+          <h3 className="font-semibold text-lg">Instruct Claude &mdash; #{ticket.issue_number}</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
+        </div>
+        <div className="px-5 py-4 space-y-3">
+          <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            What should Claude do?
+          </label>
+          <textarea
+            value={instructions}
+            onChange={(e) => setInstructions(e.target.value)}
+            placeholder="Tell Claude what to focus on or correct..."
+            rows={4}
+            autoFocus
+            className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-800 dark:text-gray-200 p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+          />
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            Claude will: <span className="font-medium text-gray-700 dark:text-gray-300">{consequence}</span>
+          </p>
+        </div>
+        <div className="flex justify-end gap-2 px-5 py-4 border-t border-gray-200 dark:border-gray-700">
+          <button
+            onClick={onClose}
+            className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={() => onSubmit(instructions.trim())}
+            disabled={!instructions.trim()}
+            className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
+          >
+            Run
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AnswerQuestionsDialog({ ticket, onSubmit, onClose, disabled }: {
+  ticket: Ticket;
+  onSubmit: (feedback: string) => void;
   onClose: () => void;
   disabled: boolean;
 }) {
   const questionList = (ticket.questions ?? "").split("\n").filter((q) => q.trim());
-  const hasQuestions = ticket.state === "needs_clarification" && questionList.length > 0;
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<string[]>(() => questionList.map(() => ""));
-  const [guidance, setGuidance] = useState("");
 
-  const allQuestionsAnswered = !hasQuestions || answers.every((a) => a.trim());
+  const allQuestionsAnswered = answers.every((a) => a.trim());
 
   function handleSubmit() {
-    if (!onSubmit) return;
-    if (hasQuestions) {
-      onSubmit(questionList.map((q, i) => `Q: ${q}\nA: ${answers[i].trim()}`).join("\n\n"));
-    } else {
-      onSubmit(guidance.trim());
-    }
+    onSubmit(questionList.map((q, i) => `Q: ${q}\nA: ${answers[i].trim()}`).join("\n\n"));
   }
 
   return (
@@ -772,67 +814,48 @@ function FeedbackDialog({ ticket, onSubmit, onFeedbackOnly, onClose, disabled }:
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
           <h3 className="font-semibold text-lg">
-            Feedback for #{ticket.issue_number}
+            Answer Questions &mdash; #{ticket.issue_number}
           </h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
         </div>
 
         {/* Body */}
         <div className="px-5 py-4 space-y-5 overflow-y-auto flex-1">
-          {hasQuestions ? (
-            <div className="space-y-3">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Question {currentStep + 1} of {questionList.length}</span>
+          <div className="space-y-3">
+            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Question {currentStep + 1} of {questionList.length}</span>
 
-              {/* Progress dots */}
-              <div className="flex items-center gap-1">
-                {questionList.map((_, i) => (
-                  <button
-                    key={i}
-                    onClick={() => setCurrentStep(i)}
-                    className={`h-1.5 rounded-full transition-all ${
-                      i === currentStep ? "w-6 bg-blue-500" : answers[i]?.trim() ? "w-3 bg-green-500" : "w-3 bg-gray-300 dark:bg-gray-600"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {/* Current question */}
-              <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded">{questionList[currentStep]}</p>
-
-              {/* Answer */}
-              <textarea
-                value={answers[currentStep]}
-                onChange={(e) => setAnswers((prev) => { const next = [...prev]; next[currentStep] = e.target.value; return next; })}
-                placeholder="Your answer..."
-                rows={2}
-                autoFocus
-                className="w-full px-3 py-2 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-y"
-              />
-
+            {/* Progress dots */}
+            <div className="flex items-center gap-1">
+              {questionList.map((_, i) => (
+                <button
+                  key={i}
+                  onClick={() => setCurrentStep(i)}
+                  className={`h-1.5 rounded-full transition-all ${
+                    i === currentStep ? "w-6 bg-blue-500" : answers[i]?.trim() ? "w-3 bg-green-500" : "w-3 bg-gray-300 dark:bg-gray-600"
+                  }`}
+                />
+              ))}
             </div>
-          ) : (
-            <div className="space-y-2">
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {ticket.state === "implemented" ? "Feedback on Implementation" : "Guidance"}
-              </span>
-              <textarea
-                value={guidance}
-                onChange={(e) => setGuidance(e.target.value)}
-                placeholder={ticket.state === "implemented"
-                  ? "What needs to change in the implementation..."
-                  : "Provide context or direction for the re-assessment..."}
-                rows={4}
-                autoFocus
-                className="w-full px-3 py-2 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-y"
-              />
-            </div>
-          )}
+
+            {/* Current question */}
+            <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 p-3 rounded">{questionList[currentStep]}</p>
+
+            {/* Answer */}
+            <textarea
+              value={answers[currentStep]}
+              onChange={(e) => setAnswers((prev) => { const next = [...prev]; next[currentStep] = e.target.value; return next; })}
+              placeholder="Your answer..."
+              rows={2}
+              autoFocus
+              className="w-full px-3 py-2 bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-lg text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:border-blue-500 resize-y"
+            />
+          </div>
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between px-5 py-4 border-t border-gray-200 dark:border-gray-700">
           <div className="flex items-center gap-2">
-            {hasQuestions && currentStep > 0 && (
+            {currentStep > 0 && (
               <button
                 onClick={() => setCurrentStep(currentStep - 1)}
                 className="px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 rounded-lg text-sm font-medium transition-colors"
@@ -848,7 +871,7 @@ function FeedbackDialog({ ticket, onSubmit, onFeedbackOnly, onClose, disabled }:
             >
               Cancel
             </button>
-            {hasQuestions && currentStep < questionList.length - 1 ? (
+            {currentStep < questionList.length - 1 ? (
               <button
                 onClick={() => setCurrentStep(currentStep + 1)}
                 disabled={!answers[currentStep]?.trim()}
@@ -857,32 +880,13 @@ function FeedbackDialog({ ticket, onSubmit, onFeedbackOnly, onClose, disabled }:
                 Next
               </button>
             ) : (
-              <>
-                <button
-                  onClick={() => {
-                    if (hasQuestions) {
-                      onFeedbackOnly(questionList.map((q, i) => `Q: ${q}\nA: ${answers[i].trim()}`).join("\n\n"));
-                    } else {
-                      onFeedbackOnly(guidance.trim());
-                    }
-                  }}
-                  disabled={(hasQuestions ? !allQuestionsAnswered : !guidance.trim()) || disabled}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
-                >
-                  {disabled ? "Posting..." : "Comment Only"}
-                </button>
-                {onSubmit && (
-                  <button
-                    onClick={handleSubmit}
-                    disabled={(hasQuestions ? !allQuestionsAnswered : !guidance.trim()) || disabled}
-                    className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
-                  >
-                    {disabled
-                      ? (ticket.state === "implemented" ? "Re-implementing..." : "Re-assessing...")
-                      : (ticket.state === "implemented" ? "Submit & Re-implement" : "Submit & Re-assess")}
-                  </button>
-                )}
-              </>
+              <button
+                onClick={handleSubmit}
+                disabled={!allQuestionsAnswered || disabled}
+                className="px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:opacity-50 rounded-lg text-sm font-medium text-white transition-colors"
+              >
+                {disabled ? "Submitting..." : "Submit"}
+              </button>
             )}
           </div>
         </div>
@@ -903,6 +907,7 @@ export default function Home() {
   const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
   const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
+  const [instructDialogTicket, setInstructDialogTicket] = useState<Ticket | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
   const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived"]));
 
@@ -998,59 +1003,36 @@ export default function Home() {
   function getTicketMenuItems(ticket: Ticket): MenuItem[] {
     const items: MenuItem[] = [];
 
-    // Provide Feedback available on all states except archived/dismissed
-    if (!["archived", "dismissed"].includes(ticket.state)) {
-      items.push({ label: "Provide Feedback", icon: menuIcons.feedback, onClick: () => setFeedbackDialogTicket(ticket) });
+    // Restart available on most non-active states
+    if (["assessed", "needs_clarification", "plan_ready", "blocked", "implemented", "queued", "archived"].includes(ticket.state)) {
+      items.push({ label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) });
     }
 
-    switch (ticket.state) {
-      case "assessed":
-        items.push(
-          { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
-        );
-        break;
-      case "needs_clarification":
-        items.push(
-          { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
-        );
-        break;
-      case "plan_ready":
-        if (ticket.pr_url) items.push({ label: "Review Plan PR", icon: menuIcons.externalLink, href: ticket.pr_url });
-        items.push(
-          { label: "Reject", icon: menuIcons.reject, onClick: () => handleReject(ticket.id) },
-          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-        );
-        break;
-      case "blocked":
-        items.push(
-          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-        );
-        break;
-      case "implemented":
-        items.push(
-          { label: "Re-implement", icon: menuIcons.reimplement, onClick: () => setImplementDialogTicket({ id: ticket.id, title: "Re-implement", action: "retry" }) },
-          { label: "Re-assess", icon: menuIcons.reassess, onClick: () => handleReassess(ticket.id) },
-          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-        );
-        break;
-      case "queued":
-      case "rejected":
-      case "archived":
-        items.push(
-          { label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) },
-        );
-        break;
-    }
-    if (ticket.state !== "dismissed") {
+    // Dismiss available on all except dismissed and archived
+    if (!["dismissed", "archived"].includes(ticket.state)) {
       items.push({ label: "Dismiss", icon: menuIcons.dismiss, onClick: () => handleDismiss(ticket.id) });
     }
-    items.push({ label: "Sync with GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) });
+
+    items.push({ label: "Refresh from GitHub", icon: menuIcons.sync, onClick: () => handleSync(ticket.id) });
     return items;
   }
 
   function renderTicketActions(ticket: Ticket) {
     const btnClass = "inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm font-medium text-white transition-colors disabled:opacity-50";
     const icon = "w-3.5 h-3.5 shrink-0";
+
+    const instructBtn = (
+      <button
+        onClick={(e) => { e.stopPropagation(); setInstructDialogTicket(ticket); }}
+        disabled={isAnyAction(ticket.id)}
+        className={`${btnClass} bg-blue-600 hover:bg-blue-700`}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
+        </svg>
+        Instruct
+      </button>
+    );
 
     return (
       <div className="flex items-center gap-2">
@@ -1081,6 +1063,7 @@ export default function Home() {
               </svg>
               Implement
             </button>
+            {instructBtn}
           </>
         )}
         {ticket.state === "needs_clarification" && (
@@ -1090,40 +1073,60 @@ export default function Home() {
             className={`${btnClass} bg-blue-600 hover:bg-blue-700`}
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
             </svg>
-            {isAction(ticket.id, "reassess") ? "Re-assessing..." : "Provide Feedback"}
+            {isAction(ticket.id, "reassess") ? "Submitting..." : "Answer Questions"}
           </button>
         )}
         {ticket.state === "plan_ready" && (
-          <button
-            onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
-            disabled={isAnyAction(ticket.id)}
-            className={`${btnClass} bg-green-600 hover:bg-green-700`}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
-            </svg>
-            Implement
-          </button>
+          <>
+            <button
+              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
+              disabled={isAnyAction(ticket.id)}
+              className={`${btnClass} bg-green-600 hover:bg-green-700`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+              </svg>
+              Implement
+            </button>
+            {ticket.pr_url && (
+              <a
+                href={ticket.pr_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className={`${btnClass} bg-purple-600 hover:bg-purple-700`}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25" />
+                </svg>
+                Review Plan
+              </a>
+            )}
+            {instructBtn}
+          </>
         )}
         {ticket.state === "blocked" && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              const retryTitle = (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess";
-              setImplementDialogTicket({ id: ticket.id, title: retryTitle, action: "retry" });
-            }}
-            disabled={isAnyAction(ticket.id)}
-            className={`${btnClass} bg-red-600 hover:bg-red-700`}
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
-            </svg>
-            {isAction(ticket.id, "retry")
-              ? "Retrying..."
-              : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
-          </button>
+          <>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                const retryTitle = (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess";
+                setImplementDialogTicket({ id: ticket.id, title: retryTitle, action: "retry" });
+              }}
+              disabled={isAnyAction(ticket.id)}
+              className={`${btnClass} bg-red-600 hover:bg-red-700`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
+              </svg>
+              {isAction(ticket.id, "retry")
+                ? "Retrying..."
+                : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
+            </button>
+            {instructBtn}
+          </>
         )}
         {isActiveState(ticket.state, ticket.pid) && (
           <button
@@ -1153,6 +1156,7 @@ export default function Home() {
                 Review PR
               </a>
             )}
+            {instructBtn}
             <button
               onClick={(e) => { e.stopPropagation(); handleArchive(ticket.id); }}
               disabled={isAnyAction(ticket.id)}
@@ -1193,15 +1197,13 @@ export default function Home() {
     setActionInProgress(null);
   }
 
-  async function handleReject(id: number) {
-    setActionInProgress({ id, action: "reject" });
-    await fetch("/api/reject", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+  async function handleInstruct(ticket: Ticket, instructions: string) {
+    setInstructDialogTicket(null);
+    if (ticket.state === "assessed") {
+      await handleReassess(ticket.id, instructions);
+    } else {
+      await handleRetry(ticket.id, instructions);
+    }
   }
 
   async function handleReassess(id: number, feedback?: string) {
@@ -1229,7 +1231,7 @@ export default function Home() {
   }
 
   async function handleRestart(id: number) {
-    if (!confirm("Restart this ticket? This will close the PR, delete the branch, and re-assess from scratch.")) return;
+    if (!confirm("Close the PR, delete the branch, and re-assess from scratch. Continue?")) return;
     setActionInProgress({ id, action: "restart" });
     await fetch("/api/restart", {
       method: "POST",
@@ -1252,6 +1254,7 @@ export default function Home() {
   }
 
   async function handleArchive(id: number) {
+    if (!confirm("Mark this ticket as completed. Continue?")) return;
     setActionInProgress({ id, action: "archive" });
     await fetch("/api/archive", {
       method: "POST",
@@ -1263,7 +1266,7 @@ export default function Home() {
   }
 
   async function handleDismiss(id: number) {
-    if (!confirm("Dismiss this ticket? This will clean up any worktree and mark it as dismissed.")) return;
+    if (!confirm("Clean up the worktree and stop tracking this ticket. Continue?")) return;
     setActionInProgress({ id, action: "dismiss" });
     await fetch("/api/dismiss", {
       method: "POST",
@@ -1285,18 +1288,6 @@ export default function Home() {
     setActionInProgress(null);
   }
 
-  async function handleFeedbackOnly(id: number, feedback: string) {
-    setActionInProgress({ id, action: "feedback" });
-    setFeedbackDialogTicket(null);
-    await fetch("/api/feedback", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, feedback }),
-    });
-    await fetchData();
-    setActionInProgress(null);
-  }
-
   return (
     <main className="p-8 max-w-[1920px] mx-auto">
       <div className="flex items-center justify-between mb-8">
@@ -1306,7 +1297,7 @@ export default function Home() {
             <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
             {(() => {
               const activeStates = ["assessing", "planning", "implementing"];
-              const nonTerminalStates = [...activeStates, "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked", "rejected"];
+              const nonTerminalStates = [...activeStates, "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked"];
               const runningTickets = tickets.filter((t) => t.pid != null && t.pid > 0);
               const idleTickets = tickets.filter((t) => (t.pid == null || t.pid === 0) && nonTerminalStates.includes(t.state));
               if (runningTickets.length === 0 && idleTickets.length === 0) return null;
@@ -1743,24 +1734,21 @@ export default function Home() {
         </div>
         )}
       </div>
-      {/* Feedback dialog */}
+      {/* Answer Questions dialog */}
       {feedbackDialogTicket && (
-        <FeedbackDialog
+        <AnswerQuestionsDialog
           ticket={feedbackDialogTicket}
-          onSubmit={
-            ["assessed", "needs_clarification", "blocked", "implemented"].includes(feedbackDialogTicket.state)
-              ? (feedback) => {
-                  if (feedbackDialogTicket.state === "implemented") {
-                    handleRetry(feedbackDialogTicket.id, feedback);
-                  } else {
-                    handleReassess(feedbackDialogTicket.id, feedback);
-                  }
-                }
-              : undefined
-          }
-          onFeedbackOnly={(feedback) => handleFeedbackOnly(feedbackDialogTicket.id, feedback)}
+          onSubmit={(feedback) => handleReassess(feedbackDialogTicket.id, feedback)}
           onClose={() => setFeedbackDialogTicket(null)}
           disabled={isAnyAction(feedbackDialogTicket.id)}
+        />
+      )}
+      {/* Instruct dialog */}
+      {instructDialogTicket && (
+        <InstructDialog
+          ticket={instructDialogTicket}
+          onSubmit={(instructions) => handleInstruct(instructDialogTicket, instructions)}
+          onClose={() => setInstructDialogTicket(null)}
         />
       )}
       {/* Implement instructions dialog */}

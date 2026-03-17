@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   const ticket = getTicketById(id);
   if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
-  const allowedStates = ["blocked", "implementing", "implemented"];
+  const allowedStates = ["blocked", "implementing", "implemented", "plan_ready"];
   if (!allowedStates.includes(ticket.state)) {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
   }
@@ -69,23 +69,24 @@ async function retryAssess(
 
   if (assessment.status === "rejected") {
     const reason = assessment.reason ?? "Bug report appears invalid";
-    updateTicketState(ticket.id, "rejected", { questions: reason });
-    addNotification(ticket.id, "rejected", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
+    const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
+    const rejectionSummary = `**Rejected:** ${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
+    updateTicketState(ticket.id, "assessed", { assessment_summary: rejectionSummary });
+    addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
 
     try {
-      const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
       const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
       if (ticket.assessment_comment_id) {
         updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
       } else {
         const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
         if (commentId) {
-          updateTicketState(ticket.id, "rejected", { assessment_comment_id: commentId });
+          updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
         }
       }
     } catch (err) { console.error(`Failed to post rejection comment for #${ticket.issue_number}:`, err); }
 
-    return NextResponse.json({ state: "rejected" });
+    return NextResponse.json({ state: "assessed" });
   }
 
   if (assessment.status === "needs_clarification") {
