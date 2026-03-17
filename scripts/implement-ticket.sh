@@ -37,17 +37,34 @@ if [ "$NEEDS_RECREATE" = true ]; then
   fi
   cd "$WORK_DIR"
   git fetch origin --prune 2>&1 >&2
+  resolve_default_branch
   # Clean up stale worktree/branch refs
   git worktree prune 2>&1 >&2 || true
   git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
   mkdir -p "$PROJECT_ROOT/work/worktrees"
   if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
     echo "Recreating worktree from remote branch..." >&2
-    git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${BRANCH_NAME}" 2>&1 >&2
+    # Collect commits unique to the remote branch that reference this issue
+    OWN_COMMITS=$(git log --reverse --pretty=format:"%H" "origin/${DEFAULT_BRANCH}..origin/${BRANCH_NAME}" \
+      | while read sha; do
+          msg=$(git log -1 --pretty=format:"%s" "$sha")
+          if echo "$msg" | grep -qE "#${ISSUE_NUMBER}|${CHANGE_NAME}|openspec|chore:"; then
+            echo "$sha"
+          fi
+        done) || true
+    # Create worktree from clean main
+    git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
+    # Cherry-pick relevant commits
+    if [ -n "$OWN_COMMITS" ]; then
+      cd "$WORKTREE_DIR"
+      echo "$OWN_COMMITS" | while read sha; do
+        echo "Cherry-picking $(git log -1 --oneline "$sha")..." >&2
+        git cherry-pick "$sha" 2>&1 >&2
+      done
+    fi
   else
     # Direct implementation — create fresh branch from default branch
     echo "Creating fresh worktree from default branch..." >&2
-    resolve_default_branch
     git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
   fi
 fi
@@ -162,7 +179,11 @@ fi
 
 # Push and create/update PR
 cd "$WORKTREE_DIR"
-git pull --rebase 2>&1 >&2 || true
+if ! git pull --rebase 2>&1 >&2; then
+  echo "ERROR: git pull --rebase failed — aborting rebase" >&2
+  git rebase --abort 2>&1 >&2 || true
+fi
+validate_branch_commits "$ISSUE_NUMBER"
 git push -u origin "$BRANCH_NAME" 2>&1 >&2 || true
 
 # Check if PR exists; if not (direct implementation), create one

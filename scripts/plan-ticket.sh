@@ -34,18 +34,38 @@ if [ -d "$WORKTREE_DIR" ]; then
 fi
 git branch -D "$BRANCH_NAME" 2>&1 >&2 || true
 
-# Create worktree — reuse existing remote branch or create fresh from default branch
+# Create worktree — cherry-pick own commits from remote branch or create fresh from default branch
 mkdir -p "$PROJECT_ROOT/work/worktrees"
 if git rev-parse --verify "origin/${BRANCH_NAME}" >/dev/null 2>&1; then
   echo "Reusing existing remote branch ${BRANCH_NAME}..." >&2
-  git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${BRANCH_NAME}" 2>&1 >&2
+  # Collect commits unique to the remote branch that reference this issue
+  OWN_COMMITS=$(git log --reverse --pretty=format:"%H" "origin/${DEFAULT_BRANCH}..origin/${BRANCH_NAME}" \
+    | while read sha; do
+        msg=$(git log -1 --pretty=format:"%s" "$sha")
+        if echo "$msg" | grep -qE "#${ISSUE_NUMBER}|${CHANGE_NAME}|openspec|chore:"; then
+          echo "$sha"
+        fi
+      done) || true
+  # Create worktree from clean main
+  git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
+  # Cherry-pick relevant commits
+  if [ -n "$OWN_COMMITS" ]; then
+    cd "$WORKTREE_DIR"
+    echo "$OWN_COMMITS" | while read sha; do
+      echo "Cherry-picking $(git log -1 --oneline "$sha")..." >&2
+      git cherry-pick "$sha" 2>&1 >&2
+    done
+  fi
 else
   git worktree add -b "$BRANCH_NAME" "$WORKTREE_DIR" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
 fi
 cd "$WORKTREE_DIR"
 
-# Rebase onto latest main so the plan is based on current code
+# Rebase onto latest main as safety net
 sync_with_main
+
+# Warn about any unexpected commits on the branch
+validate_branch_commits "$ISSUE_NUMBER"
 
 # Download any screenshots from the issue body
 build_image_prompt "$BODY" "planning"

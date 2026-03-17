@@ -131,5 +131,22 @@ sync_with_main() {
   local default_branch="$DEFAULT_BRANCH"
   echo "Syncing worktree with origin/${default_branch}..." >&2
   git fetch origin --prune 2>&1 >&2
-  git rebase "origin/${default_branch}" 2>&1 >&2
+  if ! git rebase "origin/${default_branch}" 2>&1 >&2; then
+    echo "ERROR: rebase onto origin/${default_branch} failed — aborting rebase" >&2
+    git rebase --abort 2>&1 >&2 || true
+    return 1
+  fi
+}
+
+# Warn if the branch contains commits that don't reference the expected issue.
+# Usage: validate_branch_commits "$ISSUE_NUMBER"
+validate_branch_commits() {
+  local issue="$1"
+  resolve_default_branch "$WORK_DIR"
+  local unexpected
+  unexpected=$(git log "origin/${DEFAULT_BRANCH}..HEAD" --pretty=format:"%h %s" | grep -v "#${issue}" | grep -v "openspec" | grep -v "chore:") || true
+  if [ -n "$unexpected" ]; then
+    echo "WARNING: branch contains commits not referencing #${issue}:" >&2
+    echo "$unexpected" >&2
+  fi
 }
