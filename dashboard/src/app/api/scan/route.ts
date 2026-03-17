@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
 import { fetchReadyTickets, GitHubIssue } from "@/lib/github";
-import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getDb } from "@/lib/db";
+import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getTicketsByRepoAndStates, getTicketByIssueNumberAndRepo } from "@/lib/db";
+import type { TicketState } from "@/lib/db";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
 import { processAssessmentResult } from "@/lib/assessment";
@@ -34,11 +35,8 @@ export async function POST() {
 
     // Auto-archive pre-work tickets that are no longer in the Ready column
     const readyIssueNumbers = new Set(issues.map((i) => i.number));
-    const preWorkStates = ["queued", "assessing", "assessed", "needs_clarification"];
-    const db0 = getDb();
-    const preWorkTickets = db0
-      .prepare(`SELECT * FROM tickets WHERE repo = ? AND state IN (${preWorkStates.map(() => "?").join(",")})`)
-      .all(repo, ...preWorkStates) as { id: number; issue_number: number; state: string }[];
+    const preWorkStates: TicketState[] = ["queued", "assessing", "assessed", "needs_clarification"];
+    const preWorkTickets = getTicketsByRepoAndStates(repo, preWorkStates);
 
     for (const ticket of preWorkTickets) {
       if (!readyIssueNumbers.has(ticket.issue_number)) {
@@ -49,10 +47,7 @@ export async function POST() {
     }
 
     for (const issue of issues) {
-      const db = getDb();
-      const existing = db
-        .prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?")
-        .get(issue.number, repo) as { id: number; issue_number: number; state: string } | undefined;
+      const existing = getTicketByIssueNumberAndRepo(issue.number, repo);
 
       if (existing) {
         updateTicketInfo(existing.id, issue.title, issue.body, openspecAvailable);

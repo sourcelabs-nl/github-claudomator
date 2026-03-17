@@ -1,6 +1,6 @@
 import { spawn, ChildProcess } from "child_process";
 import path from "path";
-import { appendTicketLog, getDb } from "./db";
+import { appendTicketLog, setTicketPid, getTicketPid } from "./db";
 
 const SCRIPTS_DIR = path.join(process.cwd(), "..", "scripts");
 
@@ -13,9 +13,6 @@ export interface RunResult {
   stderr: string;
 }
 
-function setTicketPid(ticketId: number, pid: number | null): void {
-  getDb().prepare("UPDATE tickets SET pid = ? WHERE id = ?").run(pid, ticketId);
-}
 
 export function runScript(
   scriptName: string,
@@ -110,10 +107,6 @@ export function interruptScript(ticketId: number): boolean {
   return true;
 }
 
-function getTicketPid(ticketId: number): number | null {
-  const row = getDb().prepare("SELECT pid FROM tickets WHERE id = ?").get(ticketId) as { pid: number | null } | undefined;
-  return row?.pid ?? null;
-}
 
 /** Check if a process is still running — works across dashboard restarts. */
 export function isRunning(ticketId: number): boolean {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getDb, appendTicketLog } from "@/lib/db";
+import { getTicketByIssueNumber, appendTicketLog } from "@/lib/db";
 
 const WORKTREE_PATTERN = /\/work\/worktrees\/issue-(\d+)-/;
 
@@ -36,10 +36,7 @@ export async function POST(req: NextRequest) {
 
   const issueNumber = parseInt(match[1], 10);
 
-  const db = getDb();
-  const ticket = db
-    .prepare("SELECT id FROM tickets WHERE issue_number = ?")
-    .get(issueNumber) as { id: number } | undefined;
+  const ticket = getTicketByIssueNumber(issueNumber);
 
   if (!ticket) {
     return NextResponse.json({ ok: true });

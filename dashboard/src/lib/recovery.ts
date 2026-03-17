@@ -1,8 +1,8 @@
-import { getDb, updateTicketState, addNotification } from "./db";
-import type { Ticket } from "./db";
+import { getTicketsByStates, getLastTicketLogTime, getTicketLogsByStream, updateTicketState, addNotification } from "./db";
+import type { Ticket, TicketState } from "./db";
 import { isRunning } from "./runner";
 
-const ACTIVE_STATES = ["implementing", "planning", "assessing"];
+const ACTIVE_STATES: TicketState[] = ["implementing", "planning", "assessing"];
 const STALE_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes with no log activity
 
 let lastRecoveryRun = 0;
@@ -13,31 +13,24 @@ export function recoverStuckTickets(): void {
   if (now - lastRecoveryRun < THROTTLE_MS) return;
   lastRecoveryRun = now;
 
-  const db = getDb();
-  const stuckTickets = db
-    .prepare(`SELECT * FROM tickets WHERE state IN (${ACTIVE_STATES.map(() => "?").join(",")})`)
-    .all(...ACTIVE_STATES) as Ticket[];
+  const stuckTickets = getTicketsByStates(ACTIVE_STATES);
 
   if (stuckTickets.length === 0) return;
 
   for (const ticket of stuckTickets) {
     // Check if the last log entry is old enough to consider the process dead
-    const lastLog = db
-      .prepare("SELECT created_at FROM ticket_logs WHERE ticket_id = ? ORDER BY id DESC LIMIT 1")
-      .get(ticket.id) as { created_at: string } | undefined;
+    const lastLogCreatedAt = getLastTicketLogTime(ticket.id);
 
-    if (!lastLog) continue;
+    if (!lastLogCreatedAt) continue;
 
-    const lastLogTime = new Date(lastLog.created_at + "Z").getTime();
+    const lastLogTime = new Date(lastLogCreatedAt + "Z").getTime();
     if (now - lastLogTime < STALE_THRESHOLD_MS) continue;
 
     // Skip if the process is still tracked as running
     if (isRunning(ticket.id)) continue;
 
     // Collect all stdout for this ticket
-    const logs = db
-      .prepare("SELECT content FROM ticket_logs WHERE ticket_id = ? AND stream = 'stdout' ORDER BY id ASC")
-      .all(ticket.id) as { content: string }[];
+    const logs = getTicketLogsByStream(ticket.id, "stdout");
 
     const stdout = logs.map((l) => l.content).join("");
 
