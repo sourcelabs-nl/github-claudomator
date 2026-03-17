@@ -617,7 +617,7 @@ function ClarificationSection({ questions, feedback, isBlocker }: { questions: s
         </div>
         <pre className="text-xs text-red-800 dark:text-red-300 whitespace-pre-wrap font-mono overflow-x-auto">{questions}</pre>
         <div className="text-xs text-gray-500 dark:text-gray-400 pt-1 border-t border-red-200 dark:border-red-800/50">
-          Click <strong>Retry</strong> to try again from the failed stage, or <strong>Restart</strong> to reset and re-assess from scratch.
+          Click <strong>Restart</strong> to try again from the failed stage, or <strong>Reset</strong> to wipe and re-assess from scratch.
         </div>
       </div>
     );
@@ -743,20 +743,13 @@ function ImplementDialog({ title, onSubmit, onClose }: {
   );
 }
 
-const INSTRUCT_CONSEQUENCE: Record<string, string> = {
-  assessed: "re-assess this ticket",
-  plan_ready: "re-plan this ticket",
-  implemented: "re-implement this ticket",
-  blocked: "retry from where it failed",
-};
-
-function InstructDialog({ ticket, onSubmit, onClose }: {
-  ticket: Ticket;
+function InstructDialog({ title, consequence, onSubmit, onClose }: {
+  title: string;
+  consequence: string;
   onSubmit: (instructions: string) => void;
   onClose: () => void;
 }) {
   const [instructions, setInstructions] = useState("");
-  const consequence = INSTRUCT_CONSEQUENCE[ticket.state] ?? "re-run the current phase";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={onClose}>
@@ -765,7 +758,7 @@ function InstructDialog({ ticket, onSubmit, onClose }: {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-          <h3 className="font-semibold text-lg">Instruct Claude &mdash; #{ticket.issue_number}</h3>
+          <h3 className="font-semibold text-lg">{title}</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
         </div>
         <div className="px-5 py-4 space-y-3">
@@ -922,7 +915,7 @@ export default function Home() {
   const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
   const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
-  const [instructDialogTicket, setInstructDialogTicket] = useState<Ticket | null>(null);
+  const [instructDialogTicket, setInstructDialogTicket] = useState<{ ticket: Ticket; mode: "instruct" | "restart"; stage: string } | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
   const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived"]));
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
@@ -1046,12 +1039,37 @@ export default function Home() {
     }
   }
 
+  function inferRetryStage(ticket: Ticket): "Assess" | "Plan" | "Implement" {
+    if (ticket.pr_url || ticket.implementation_summary) return "Implement";
+    if (ticket.plan_summary) return "Plan";
+    return "Assess";
+  }
+
+  function openRestartStageDialog(ticket: Ticket, stage: string) {
+    setInstructDialogTicket({ ticket, mode: "restart", stage });
+  }
+
   function getTicketMenuItems(ticket: Ticket): MenuItem[] {
     const items: MenuItem[] = [];
 
-    // Restart available on most non-active states
+    // Restart <Stage> — redo current stage with instructions
+    if (ticket.state === "assessed") {
+      items.push({ label: "Restart Assess", icon: menuIcons.restart, onClick: () => openRestartStageDialog(ticket, "Assess") });
+    }
+    if (ticket.state === "plan_ready") {
+      items.push({ label: "Restart Plan", icon: menuIcons.restart, onClick: () => openRestartStageDialog(ticket, "Plan") });
+    }
+    if (ticket.state === "implemented") {
+      items.push({ label: "Restart Implement", icon: menuIcons.restart, onClick: () => openRestartStageDialog(ticket, "Implement") });
+    }
+    if (ticket.state === "blocked") {
+      const stage = inferRetryStage(ticket);
+      items.push({ label: `Restart ${stage}`, icon: menuIcons.restart, onClick: () => openRestartStageDialog(ticket, stage) });
+    }
+
+    // Reset (full wipe) — available on most non-active states
     if (["assessed", "needs_clarification", "plan_ready", "blocked", "implemented", "queued", "archived"].includes(ticket.state)) {
-      items.push({ label: "Restart", icon: menuIcons.restart, onClick: () => handleRestart(ticket.id) });
+      items.push({ label: "Reset", icon: menuIcons.restart, onClick: () => handleReset_ticket(ticket.id) });
     }
 
     // Dismiss available on all except dismissed and archived
@@ -1067,37 +1085,18 @@ export default function Home() {
     const btnClass = "inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm font-medium text-white transition-colors disabled:opacity-50";
     const icon = "w-3.5 h-3.5 shrink-0";
 
-    const instructBtn = (
-      <button
-        onClick={(e) => { e.stopPropagation(); setInstructDialogTicket(ticket); }}
-        disabled={isAnyAction(ticket.id)}
-        className={`${btnClass} bg-blue-600 hover:bg-blue-700`}
-      >
-        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
-        </svg>
-        Instruct
-      </button>
-    );
+    const hasImplProgress = !!(ticket.pr_url || ticket.implementation_summary);
 
     return (
       <div className="flex items-center gap-2">
         {ticket.state === "assessed" && (() => {
           const isOpenSpec = ticket.openspec_available === "true";
           const isComplex = ticket.complexity === "complex";
-          // Flow matrix: recommend OpenSpec for complex+openspec, Direct for everything else
           const recommendOpenSpec = isOpenSpec && isComplex;
-          // Show Plan button: always if OpenSpec available, or opt-in for complex non-OpenSpec
           const showPlan = isOpenSpec || isComplex;
-          // Flow label
-          const flowLabel = recommendOpenSpec ? "OpenSpec" : "Direct";
-          const flowColor = recommendOpenSpec
-            ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
-            : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400";
 
           return (
             <>
-              {/* Plan button: shown when OpenSpec available or complex non-OpenSpec (opt-in) */}
               {showPlan && (
                 <button
                   onClick={(e) => {
@@ -1116,7 +1115,6 @@ export default function Home() {
                   {isAction(ticket.id, "start") ? <><Spinner /> Planning...</> : "Plan"}
                 </button>
               )}
-              {/* Implement button */}
               <button
                 onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
                 disabled={isAnyAction(ticket.id)}
@@ -1127,7 +1125,6 @@ export default function Home() {
                 </svg>
                 Implement
               </button>
-              {instructBtn}
             </>
           );
         })()}
@@ -1145,16 +1142,6 @@ export default function Home() {
         )}
         {ticket.state === "plan_ready" && (
           <>
-            <button
-              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
-              disabled={isAnyAction(ticket.id)}
-              className={`${btnClass} bg-green-600 hover:bg-green-700`}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
-              </svg>
-              Implement
-            </button>
             {ticket.pr_url && (
               <a
                 href={ticket.pr_url}
@@ -1169,7 +1156,16 @@ export default function Home() {
                 Review Plan
               </a>
             )}
-            {instructBtn}
+            <button
+              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
+              disabled={isAnyAction(ticket.id)}
+              className={`${btnClass} bg-green-600 hover:bg-green-700`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+              </svg>
+              Implement
+            </button>
           </>
         )}
         {ticket.state === "blocked" && (
@@ -1177,8 +1173,8 @@ export default function Home() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
-                const retryTitle = (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess";
-                setImplementDialogTicket({ id: ticket.id, title: retryTitle, action: "retry" });
+                const stage = inferRetryStage(ticket);
+                openRestartStageDialog(ticket, stage);
               }}
               disabled={isAnyAction(ticket.id)}
               className={`${btnClass} bg-red-600 hover:bg-red-700`}
@@ -1187,10 +1183,21 @@ export default function Home() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
               </svg>
               {isAction(ticket.id, "retry")
-                ? <><Spinner /> Retrying...</>
-                : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
+                ? <><Spinner /> Restarting...</>
+                : `Restart ${inferRetryStage(ticket)}`}
             </button>
-            {instructBtn}
+            {hasImplProgress && (
+              <button
+                onClick={(e) => { e.stopPropagation(); setInstructDialogTicket({ ticket, mode: "instruct", stage: "Implement" }); }}
+                disabled={isAnyAction(ticket.id)}
+                className={`${btnClass} bg-blue-600 hover:bg-blue-700`}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
+                </svg>
+                Instruct
+              </button>
+            )}
           </>
         )}
         {isActiveState(ticket.state, ticket.pid) && (
@@ -1221,7 +1228,16 @@ export default function Home() {
                 Review PR
               </a>
             )}
-            {instructBtn}
+            <button
+              onClick={(e) => { e.stopPropagation(); setInstructDialogTicket({ ticket, mode: "instruct", stage: "Implement" }); }}
+              disabled={isAnyAction(ticket.id)}
+              className={`${btnClass} bg-blue-600 hover:bg-blue-700`}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8.625 12a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H8.25m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0H12m4.125 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 0 1-2.555-.337A5.972 5.972 0 0 1 5.41 20.97a5.969 5.969 0 0 1-.474-.065 4.48 4.48 0 0 0 .978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25Z" />
+              </svg>
+              Instruct
+            </button>
             <button
               onClick={(e) => { e.stopPropagation(); handleArchive(ticket.id); }}
               disabled={isAnyAction(ticket.id)}
@@ -1271,9 +1287,30 @@ export default function Home() {
     }
   }
 
-  async function handleInstruct(ticket: Ticket, instructions: string) {
+  async function handleInstructInPlace(id: number, instructions: string) {
     setInstructDialogTicket(null);
-    if (ticket.state === "assessed") {
+    setActionInProgress({ id, action: "instruct" });
+    try {
+      const res = await fetch("/api/instruct", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, instructions }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Instruct failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
+  }
+
+  async function handleRestartStage(ticket: Ticket, stage: string, instructions: string) {
+    setInstructDialogTicket(null);
+    if (stage === "Assess") {
       await handleReassess(ticket.id, instructions);
     } else {
       await handleRetry(ticket.id, instructions);
@@ -1322,7 +1359,7 @@ export default function Home() {
     }
   }
 
-  async function handleRestart(id: number) {
+  async function handleReset_ticket(id: number) {
     if (!confirm("Close the PR, delete the branch, and re-assess from scratch. Continue?")) return;
     setActionInProgress({ id, action: "restart" });
     try {
@@ -1934,14 +1971,31 @@ export default function Home() {
           disabled={isAnyAction(feedbackDialogTicket.id)}
         />
       )}
-      {/* Instruct dialog */}
-      {instructDialogTicket && (
-        <InstructDialog
-          ticket={instructDialogTicket}
-          onSubmit={(instructions) => handleInstruct(instructDialogTicket, instructions)}
-          onClose={() => setInstructDialogTicket(null)}
-        />
-      )}
+      {/* Instruct / Restart Stage dialog */}
+      {instructDialogTicket && (() => {
+        const { ticket, mode, stage } = instructDialogTicket;
+        const isInPlace = mode === "instruct";
+        const title = isInPlace
+          ? `Instruct Claude \u2014 #${ticket.issue_number}`
+          : `Restart ${stage} \u2014 #${ticket.issue_number}`;
+        const consequence = isInPlace
+          ? "run this instruction on the current worktree (PR)"
+          : `discard current work and re-${stage.toLowerCase()} from scratch`;
+        return (
+          <InstructDialog
+            title={title}
+            consequence={consequence}
+            onSubmit={(instructions) => {
+              if (isInPlace) {
+                handleInstructInPlace(ticket.id, instructions);
+              } else {
+                handleRestartStage(ticket, stage, instructions);
+              }
+            }}
+            onClose={() => setInstructDialogTicket(null)}
+          />
+        );
+      })()}
       {/* Implement instructions dialog */}
       {implementDialogTicket && (
         <ImplementDialog

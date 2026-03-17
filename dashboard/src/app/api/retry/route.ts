@@ -29,6 +29,12 @@ export async function POST(req: NextRequest) {
   const target = getTargetForRepo(ticket.repo);
   const stage = inferRetryStage(ticket);
 
+  // Log instruction in stage divider if provided
+  const stageLabel = stage === "assess" ? "Assess" : stage === "plan" ? "Plan" : "Implement";
+  if (instructions?.trim()) {
+    appendStageDivider(ticket.id, `Restart ${stageLabel}: "${instructions.trim()}"`);
+  }
+
   if (stage === "assess") {
     return retryAssess(ticket, target.repo);
   } else if (stage === "plan") {

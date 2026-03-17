@@ -40,7 +40,11 @@ export async function POST(req: NextRequest) {
   const feedbackExtra = feedback?.trim() ? { feedback: feedback.trim() } : {};
   updateTicketState(ticket.id, "assessing", feedbackExtra);
   addNotification(ticket.id, "assessing", `Re-assessing ticket #${ticket.issue_number}`);
-  appendStageDivider(ticket.id, "Re-assessment");
+  if (feedback?.trim()) {
+    appendStageDivider(ticket.id, `Restart Assess: "${feedback.trim()}"`);
+  } else {
+    appendStageDivider(ticket.id, "Re-assessment");
+  }
 
   const assessResult = await runScript("assess-ticket.sh", assessmentScriptArgs(issue), { REPO: repo }, ticket.id);
 
