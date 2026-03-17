@@ -237,6 +237,59 @@ export function postOrUpdateComment(
   return safePostComment(repo, issueNumber, body);
 }
 
+/** Post a claim comment for the distributed claim protocol. Returns the comment ID. */
+export function postClaimComment(repo: string, issueNumber: number, instanceId: string): number | null {
+  const timestamp = Math.floor(Date.now() / 1000);
+  const body = `<!-- claudomator-claim:${instanceId}:${timestamp} -->\n## Automation: Claimed\nInstance: **${instanceId}** — assessing...`;
+  return postIssueComment(repo, issueNumber, body);
+}
+
+/** Fetch all claim comments on an issue (identified by the HTML marker). */
+export function fetchClaimComments(repo: string, issueNumber: number): { id: number; instanceId: string; timestamp: number }[] {
+  try {
+    const result = execSync(
+      `gh api repos/${repo}/issues/${issueNumber}/comments --paginate`,
+      { encoding: "utf-8", timeout: 15000 }
+    );
+    const comments: { id: number; body: string }[] = JSON.parse(result) ?? [];
+    const claimPattern = /<!-- claudomator-claim:([^:]+):(\d+) -->/;
+    return comments
+      .map((c) => {
+        const match = c.body.match(claimPattern);
+        if (!match) return null;
+        return { id: c.id, instanceId: match[1], timestamp: Number(match[2]) };
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null);
+  } catch (err) {
+    console.error(`Failed to fetch claim comments for #${issueNumber}:`, err);
+    return [];
+  }
+}
+
+/** Delete a comment by ID. */
+export function deleteComment(repo: string, commentId: number): void {
+  try {
+    execSync(
+      `gh api repos/${repo}/issues/comments/${commentId} -X DELETE`,
+      { encoding: "utf-8", timeout: 15000 }
+    );
+  } catch (err) {
+    console.error(`Failed to delete comment ${commentId}:`, err);
+  }
+}
+
+/** Assign an issue to a user (best-effort). */
+export function assignIssue(repo: string, issueNumber: number, assignee: string): void {
+  try {
+    execSync(
+      `gh api repos/${repo}/issues/${issueNumber}/assignees --input -`,
+      { encoding: "utf-8", timeout: 15000, input: JSON.stringify({ assignees: [assignee] }) }
+    );
+  } catch (err) {
+    console.error(`Failed to assign #${issueNumber} to ${assignee}:`, err);
+  }
+}
+
 /** Build a feedback comment body. */
 export function feedbackCommentBody(feedback: string): string {
   return `## Automation: User Feedback\n\n${feedback.trim()}`;

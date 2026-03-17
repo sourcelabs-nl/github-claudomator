@@ -21,6 +21,7 @@ export const tickets = sqliteTable(
     implementation_summary: text(),
     complexity: text(),
     openspec_available: text(),
+    claimed_by: text(),
     created_at: text().notNull().default(sql`(datetime('now'))`),
     updated_at: text().notNull().default(sql`(datetime('now'))`),
   },

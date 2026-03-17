@@ -1,11 +1,8 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
-import { fetchReadyTickets, GitHubIssue } from "@/lib/github";
+import { fetchReadyTickets } from "@/lib/github";
 import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getTicketsByRepoAndStates, getTicketByIssueNumberAndRepo } from "@/lib/db";
 import type { TicketState } from "@/lib/db";
-import { runScript } from "@/lib/runner";
-import { parseLastJson } from "@/lib/parse-json";
-import { processAssessmentResult, validateAssessmentStatus, assessmentScriptArgs } from "@/lib/assessment";
 import fs from "fs";
 import path from "path";
 
@@ -13,7 +10,6 @@ export async function POST() {
   const config = getConfig();
   const allResults = [];
   const allArchived: number[] = [];
-  const allTicketsToAssess: { ticket: { id: number; issue_number: number }; issue: GitHubIssue; repo: string }[] = [];
 
   for (const target of config.targets) {
     const { repo, project_number, columns } = target;
@@ -24,7 +20,7 @@ export async function POST() {
     const workDir = path.join(projectRoot, "work", repoName);
     const openspecAvailable = fs.existsSync(path.join(workDir, "openspec")) ? "true" : "false";
 
-    let issues: GitHubIssue[];
+    let issues: ReturnType<typeof fetchReadyTickets>;
     try {
       issues = fetchReadyTickets(repo, project_number, columns.ready);
     } catch (err) {
@@ -33,15 +29,20 @@ export async function POST() {
       continue;
     }
 
-    // Auto-archive pre-work tickets that are no longer in the Ready column
+    // Mark ready tickets that left the Ready column as unavailable; archive other pre-work tickets
     const readyIssueNumbers = new Set(issues.map((i) => i.number));
-    const preWorkStates: TicketState[] = ["queued", "assessing", "assessed", "needs_clarification"];
+    const preWorkStates: TicketState[] = ["ready", "assessing", "assessed", "needs_clarification"];
     const preWorkTickets = getTicketsByRepoAndStates(repo, preWorkStates);
 
     for (const ticket of preWorkTickets) {
       if (!readyIssueNumbers.has(ticket.issue_number)) {
-        updateTicketState(ticket.id, "archived");
-        addNotification(ticket.id, "archived", `Auto-archived ticket #${ticket.issue_number} (no longer in Ready column)`);
+        if (ticket.state === "ready") {
+          updateTicketState(ticket.id, "unavailable");
+          addNotification(ticket.id, "unavailable", `Ticket #${ticket.issue_number} is no longer in the Ready column`);
+        } else {
+          updateTicketState(ticket.id, "archived");
+          addNotification(ticket.id, "archived", `Auto-archived ticket #${ticket.issue_number} (no longer in Ready column)`);
+        }
         allArchived.push(ticket.issue_number);
       }
     }
@@ -51,73 +52,15 @@ export async function POST() {
 
       if (existing) {
         updateTicketInfo(existing.id, issue.title, issue.body, openspecAvailable);
-        if (existing.state === "queued") {
-          allTicketsToAssess.push({ ticket: { id: existing.id, issue_number: existing.issue_number }, issue, repo });
-          allResults.push({ repo, issue: issue.number, state: "queued" });
-        } else {
-          allResults.push({ repo, issue: issue.number, updated: true });
-        }
+        allResults.push({ repo, issue: issue.number, updated: true });
         continue;
       }
 
-      const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body, openspecAvailable);
-      addNotification(ticket.id, "queued", `Imported ticket #${issue.number}: ${issue.title}`);
-      allResults.push({ repo, issue: issue.number, state: "queued" });
-      allTicketsToAssess.push({ ticket, issue, repo });
+      const ticket = upsertTicket(issue.number, repo, issue.title, "ready", issue.body, openspecAvailable);
+      addNotification(ticket.id, "ready", `Imported ticket #${issue.number}: ${issue.title}`);
+      allResults.push({ repo, issue: issue.number, state: "ready" });
     }
   }
-
-  // Auto-assess queued tickets (runs in background after response)
-  assessTickets(allTicketsToAssess.map(({ ticket, issue, repo }) => ({ ticket, issue, repo })));
 
   return NextResponse.json({ tickets: allResults, archived: allArchived });
-}
-
-async function assessSingleTicket(
-  ticket: { id: number; issue_number: number },
-  issue: { number: number; title: string; body: string; comments: string[] },
-  repo: string
-) {
-  updateTicketState(ticket.id, "assessing");
-  addNotification(ticket.id, "assessing", `Assessing ticket #${ticket.issue_number}`);
-
-  try {
-    const assessResult = await runScript("assess-ticket.sh", assessmentScriptArgs(issue), { REPO: repo }, ticket.id);
-
-    let assessment;
-    try {
-      assessment = parseLastJson(assessResult.stdout);
-      validateAssessmentStatus(assessment);
-    } catch (err) {
-      console.error(`Assessment parse/validation failed for #${ticket.issue_number}:`, err);
-      updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr || String(err)}` });
-      addNotification(ticket.id, "blocked", `Assessment failed for #${ticket.issue_number}`);
-      return;
-    }
-
-    processAssessmentResult({
-      assessment,
-      ticketId: ticket.id,
-      issueNumber: issue.number,
-      repo,
-    });
-  } catch (err) {
-    updateTicketState(ticket.id, "blocked", { questions: `Assessment error: ${String(err)}` });
-    addNotification(ticket.id, "blocked", `Assessment error for #${ticket.issue_number}`);
-  }
-}
-
-async function assessTickets(
-  items: { ticket: { id: number; issue_number: number }; issue: { number: number; title: string; body: string; comments: string[] }; repo: string }[],
-) {
-  const config = getConfig();
-  const maxConcurrent = config.pipeline.max_concurrent_pipelines;
-
-  // Process in batches of maxConcurrent
-  for (let i = 0; i < items.length; i += maxConcurrent) {
-    const batch = items.slice(i, i + maxConcurrent);
-    await Promise.all(
-      batch.map(({ ticket, issue, repo }) => assessSingleTicket(ticket, issue, repo))
-    );
-  }
 }

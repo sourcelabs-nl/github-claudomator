@@ -1,3 +1,5 @@
+instance_id: "default"
+
 targets:
   - repo: "sourcelabs-nl/sourcelabs-administration"
     project_name: "Sourcelabs Administration"

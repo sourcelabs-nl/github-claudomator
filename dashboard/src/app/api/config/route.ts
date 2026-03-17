@@ -10,5 +10,5 @@ export async function GET() {
     projectNumber: t.project_number,
   }));
   const github = checkGitHubHealth(config.targets.map((t) => t.repo));
-  return NextResponse.json({ targets, github });
+  return NextResponse.json({ targets, github, instanceId: config.instance_id });
 }

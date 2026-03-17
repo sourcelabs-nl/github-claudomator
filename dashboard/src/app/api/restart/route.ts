@@ -30,8 +30,8 @@ export async function POST(req: NextRequest) {
     }
   } catch (err) { console.error(`Failed to move project item back to Ready for #${ticket.issue_number}:`, err); }
 
-  // Reset ticket to queued — clear all state so next scan re-assesses from scratch
-  updateTicketState(ticket.id, "queued", {
+  // Reset ticket to ready — clear all state so user can re-claim and re-assess
+  updateTicketState(ticket.id, "ready", {
     pr_url: "",
     questions: "",
     feedback: "",
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
   });
   clearTicketLogs(ticket.id);
 
-  addNotification(ticket.id, "queued", `Restarted #${ticket.issue_number} — cleaned up worktree, branch, and PR`);
+  addNotification(ticket.id, "ready", `Restarted #${ticket.issue_number} — cleaned up worktree, branch, and PR`);
 
   return NextResponse.json({ ok: true });
 }

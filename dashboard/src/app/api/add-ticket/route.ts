@@ -22,8 +22,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Issue #${issue_number} not found in Ready column` }, { status: 404 });
   }
 
-  const ticket = upsertTicket(issue.number, target.repo, issue.title, "queued");
-  addNotification(ticket.id, "queued", `Ticket #${issue.number} added: ${issue.title}`);
+  const ticket = upsertTicket(issue.number, target.repo, issue.title, "ready");
+  addNotification(ticket.id, "ready", `Ticket #${issue.number} added: ${issue.title}`);
 
   return NextResponse.json({ ok: true, ticket });
 }

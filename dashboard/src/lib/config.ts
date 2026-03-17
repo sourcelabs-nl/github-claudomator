@@ -13,6 +13,7 @@ export interface Target {
 }
 
 export interface AppConfig {
+  instance_id: string;
   targets: Target[];
   pipeline: {
     max_concurrent_pipelines: number;
@@ -36,6 +37,11 @@ export function getConfig(): AppConfig {
     const parsed = YAML.parse(raw);
 
     // Support both "targets" (array) and legacy "target" (single object)
+    const instanceId = parsed?.instance_id;
+    if (!instanceId || typeof instanceId !== "string") {
+      throw new Error("config.yaml: instance_id is required (e.g. instance_id: \"team-a\")");
+    }
+
     const rawTargets: unknown[] = parsed?.targets ?? (parsed?.target ? [parsed.target] : []);
     if (rawTargets.length === 0) throw new Error("config.yaml: no targets defined");
 
@@ -58,6 +64,7 @@ export function getConfig(): AppConfig {
     });
 
     _config = {
+      instance_id: String(instanceId),
       targets,
       pipeline: {
         max_concurrent_pipelines: Number(parsed.pipeline?.max_concurrent_pipelines ?? 3),

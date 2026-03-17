@@ -46,6 +46,7 @@ interface LogEntry {
 }
 
 const STATE_BADGES: Record<string, { label: string; color: string }> = {
+  ready: { label: "Ready", color: "bg-cyan-600" },
   queued: { label: "Queued", color: "bg-gray-500" },
   assessing: { label: "Assessing", color: "bg-blue-600" },
   assessed: { label: "Assessed", color: "bg-teal-600" },
@@ -59,6 +60,7 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
 
   dismissed: { label: "Dismissed", color: "bg-gray-400" },
   archived: { label: "Archived", color: "bg-gray-500" },
+  unavailable: { label: "Taken", color: "bg-gray-400" },
 };
 
 const isActiveState = (state: string, pid?: number | null) =>
@@ -68,15 +70,17 @@ const STATE_SORT_ORDER: Record<string, number> = {
   assessed: 0,
   plan_ready: 1,
   needs_clarification: 2,
-  assessing: 3,
-  planning: 4,
-  implementing: 5,
-  queued: 6,
-  approved: 7,
-  implemented: 8,
-  blocked: 9,
-  dismissed: 10,
-  archived: 11,
+  ready: 3,
+  assessing: 4,
+  planning: 5,
+  implementing: 6,
+  queued: 7,
+  approved: 8,
+  implemented: 9,
+  blocked: 10,
+  dismissed: 11,
+  unavailable: 12,
+  archived: 13,
 };
 
 function getTicketStatusLine(ticket: Ticket): string | null {
@@ -95,6 +99,8 @@ function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "assessing") return "Claude is analyzing the ticket and codebase\u2026";
   if (ticket.state === "planning") return "Claude is generating OpenSpec plan artifacts\u2026";
   if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
+  if (ticket.state === "ready") return "Ready to claim. Click Claim to start assessment.";
+  if (ticket.state === "unavailable") return "This ticket is no longer available.";
   if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
   if (ticket.state === "implemented") return "Implementation complete. Review the PR and merge or archive.";
   if (ticket.state === "blocked") {
@@ -906,6 +912,7 @@ function AnswerQuestionsDialog({ ticket, onSubmit, onClose, disabled }: {
 export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [targets, setTargets] = useState<{ repo: string; projectName: string; projectNumber: number }[]>([]);
+  const [instanceId, setInstanceId] = useState<string | null>(null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
@@ -917,7 +924,7 @@ export default function Home() {
   const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
   const [instructDialogTicket, setInstructDialogTicket] = useState<{ ticket: Ticket; mode: "instruct" | "restart"; stage: string } | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
-  const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived"]));
+  const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived", "unavailable"]));
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [githubHealth, setGithubHealth] = useState<{ authenticated: boolean; user: string | null; repos: Record<string, { accessible: boolean; error?: string }> } | null>(null);
   const [githubBannerDismissed, setGithubBannerDismissed] = useState(false);
@@ -973,6 +980,7 @@ export default function Home() {
 
   useEffect(() => {
     fetch("/api/config").then(res => res.ok ? res.json() : null).then(data => {
+      if (data?.instanceId) setInstanceId(data.instanceId);
       if (data?.targets) {
         setTargets(data.targets);
         // Restore selected repo from localStorage, or default to first target
@@ -1068,7 +1076,7 @@ export default function Home() {
     }
 
     // Reset (full wipe) — available on most non-active states
-    if (["assessed", "needs_clarification", "plan_ready", "blocked", "implemented", "queued", "archived"].includes(ticket.state)) {
+    if (["assessed", "needs_clarification", "plan_ready", "blocked", "implemented", "ready", "queued", "archived"].includes(ticket.state)) {
       items.push({ label: "Reset", icon: menuIcons.restart, onClick: () => handleReset_ticket(ticket.id) });
     }
 
@@ -1089,6 +1097,23 @@ export default function Home() {
 
     return (
       <div className="flex items-center gap-2">
+        {ticket.state === "ready" && (
+          <button
+            onClick={(e) => { e.stopPropagation(); handleClaim(ticket); }}
+            disabled={isAnyAction(ticket.id)}
+            className={`${btnClass} bg-cyan-600 hover:bg-cyan-700`}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 3v1.5M3 21v-6m0 0 2.77-.693a9 9 0 0 1 6.208.682l.108.054a9 9 0 0 0 6.086.71l3.114-.732a48.524 48.524 0 0 1-.005-10.499l-3.11.732a9 9 0 0 1-6.085-.711l-.108-.054a9 9 0 0 0-6.208-.682L3 4.5M3 15V4.5" />
+            </svg>
+            {isAction(ticket.id, "claim") ? <><Spinner /> Claiming...</> : "Claim"}
+          </button>
+        )}
+        {ticket.state === "unavailable" && (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded text-sm font-medium text-gray-400">
+            Taken
+          </span>
+        )}
         {ticket.state === "assessed" && (() => {
           const isOpenSpec = ticket.openspec_available === "true";
           const isComplex = ticket.complexity === "complex";
@@ -1425,6 +1450,26 @@ export default function Home() {
     }
   }
 
+  async function handleClaim(ticket: Ticket) {
+    setActionInProgress({ id: ticket.id, action: "claim" });
+    try {
+      const res = await fetch("/api/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ issue_number: ticket.issue_number, repo: ticket.repo }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setActionError({ id: ticket.id, message: data?.error || `Claim failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id: ticket.id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
+  }
+
   async function handleDismiss(id: number) {
     if (!confirm("Clean up the worktree and stop tracking this ticket. Continue?")) return;
     setActionInProgress({ id, action: "dismiss" });
@@ -1470,12 +1515,12 @@ export default function Home() {
     <main className="p-8 max-w-[1920px] mx-auto">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold">GitHub Claudomator</h1>
+          <h1 className="text-2xl font-bold">GitHub Claudomator{instanceId && <span className="ml-2 text-sm font-normal text-gray-400 dark:text-gray-500">({instanceId})</span>}</h1>
           <div className="flex items-center gap-3">
             <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
             {(() => {
               const activeStates = ["assessing", "planning", "implementing"];
-              const nonTerminalStates = [...activeStates, "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked"];
+              const nonTerminalStates = [...activeStates, "ready", "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked"];
               const runningTickets = tickets.filter((t) => t.pid != null && t.pid > 0);
               const idleTickets = tickets.filter((t) => (t.pid == null || t.pid === 0) && nonTerminalStates.includes(t.state));
               if (runningTickets.length === 0 && idleTickets.length === 0) return null;
@@ -1547,7 +1592,7 @@ export default function Home() {
             onClick={handleScan}
             disabled={scanning}
             className="px-3 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
-            title="Import issues from GitHub"
+            title="Sync issues from GitHub"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className={`w-6 h-6 text-white${scanning ? " animate-spin" : ""}`}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />

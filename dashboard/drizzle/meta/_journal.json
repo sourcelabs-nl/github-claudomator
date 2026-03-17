@@ -8,6 +8,13 @@
       "when": 1773744879290,
       "tag": "0000_baseline",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1773759350875,
+      "tag": "0001_add-claimed-by-and-ready-state",
+      "breakpoints": true
     }
   ]
 }

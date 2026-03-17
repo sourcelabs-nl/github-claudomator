@@ -23,6 +23,7 @@ export function getDb(): BetterSQLite3Database {
 }
 
 export type TicketState =
+  | "ready"
   | "queued"
   | "assessing"
   | "assessed"
@@ -34,7 +35,8 @@ export type TicketState =
   | "implemented"
   | "blocked"
   | "dismissed"
-  | "archived";
+  | "archived"
+  | "unavailable";
 
 export type Ticket = InferSelectModel<typeof tickets>;
 export type Notification = InferSelectModel<typeof notifications>;
@@ -105,7 +107,7 @@ export function upsertTicket(issueNumber: number, repo: string, title: string, s
   return db.select().from(tickets).where(and(eq(tickets.issue_number, issueNumber), eq(tickets.repo, repo))).get()!;
 }
 
-export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string; complexity?: string; openspec_available?: string }): void {
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string; complexity?: string; openspec_available?: string; claimed_by?: string }): void {
   const values: Record<string, unknown> = {
     state,
     updated_at: sql`datetime('now')`,
