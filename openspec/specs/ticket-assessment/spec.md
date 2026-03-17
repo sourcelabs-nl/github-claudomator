@@ -2,11 +2,9 @@
 
 ## Purpose
 Evaluate whether a GitHub ticket has sufficient clarity, acceptance criteria, and technical context to proceed with planning and implementation, using Claude Code in headless mode with full codebase access.
-
 ## Requirements
-
 ### Requirement: Assess ticket clarity using Claude Code headless
-The system SHALL invoke Claude Code in headless mode (`claude -p`) from inside the cloned target repository, with the ticket's title, body, and comment thread, asking it to evaluate whether the ticket is clear enough to plan implementation.
+The system SHALL invoke Claude Code in headless mode (`claude -p`) from inside the cloned target repository, with the ticket's title, body, and comment thread, asking it to evaluate whether the ticket is clear enough to plan implementation. When the assessment determines a ticket is a bug report that appears invalid, the ticket SHALL transition to `assessed` state with the rejection reason stored in the assessment summary, NOT to a separate `rejected` state.
 
 #### Scenario: Ticket is clear
 - **WHEN** Claude Code determines the ticket has sufficient acceptance criteria, bounded scope, and enough context
@@ -15,6 +13,12 @@ The system SHALL invoke Claude Code in headless mode (`claude -p`) from inside t
 #### Scenario: Ticket is unclear
 - **WHEN** Claude Code determines the ticket lacks clarity
 - **THEN** the assessment returns `status: "needs_clarification"` with a list of specific questions
+
+#### Scenario: Bug report is rejected
+- **WHEN** Claude Code determines a bug report appears invalid
+- **THEN** the ticket transitions to `assessed` state
+- **AND** the rejection reason is stored in the assessment summary
+- **AND** the assessment summary clearly indicates the ticket was rejected (e.g. prefixed with "Rejected:")
 
 ### Requirement: Codebase-aware assessment
 The assessment prompt SHALL instruct Claude Code to search the codebase to answer its own questions before flagging anything as unclear. For example, if the issue mentions a database table, Claude should find and read the schema rather than asking about it.
@@ -86,3 +90,4 @@ The assessment script SHALL ensure the target repository is up-to-date before ru
 #### Scenario: Subsequent assessment
 - **WHEN** the target repo exists
 - **THEN** the script fetches, checks out the default branch, and pulls latest changes
+

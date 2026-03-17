@@ -82,11 +82,14 @@ fi
 # Ensure worktree has sandbox network config for npm/maven access
 ensure_worktree_sandbox_network
 
-# Run Claude Code headless with /opsx:ff
+# Provision OpenSpec skills into the worktree
+ensure_worktree_openspec_skills
+
+# Run Claude Code headless with /openspec-ff-change
 PROMPT="IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing acceptance criteria, missing technical context, or has insufficient detail to produce a confident plan — you MUST STOP IMMEDIATELY. Do NOT guess or make assumptions. Instead, output ONLY a JSON object (no markdown, no code fences) listing the specific questions that need answers:
 {\"status\": \"needs_clarification\", \"questions\": [\"Question 1\", \"Question 2\"]}
 ${IMAGE_PROMPT}${ASSESSMENT_BLOCK}
-Only if the ticket is fully clear and you can confidently plan it, proceed with: /opsx:ff ${CHANGE_NAME} — ${TITLE}. ${BODY}"
+Only if the ticket is fully clear and you can confidently plan it, proceed with: /openspec-ff-change ${CHANGE_NAME} — ${TITLE}. ${BODY}"
 echo "Starting Claude Code planning..." >&2
 echo "Working directory: $(pwd)" >&2
 RESULT=$(cd "$WORKTREE_DIR" && "$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true

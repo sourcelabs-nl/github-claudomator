@@ -5,6 +5,8 @@ import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, get
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
 import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
+import fs from "fs";
+import path from "path";
 
 export async function POST() {
   const config = getConfig();
@@ -14,6 +16,12 @@ export async function POST() {
 
   for (const target of config.targets) {
     const { repo, project_number, columns } = target;
+
+    // Detect OpenSpec availability: check if openspec/ directory exists in the cloned repo
+    const repoName = repo.split("/").pop() ?? repo;
+    const projectRoot = path.join(process.cwd(), "..");
+    const workDir = path.join(projectRoot, "work", repoName);
+    const openspecAvailable = fs.existsSync(path.join(workDir, "openspec")) ? "true" : "false";
 
     let issues: GitHubIssue[];
     try {
@@ -47,7 +55,7 @@ export async function POST() {
         .get(issue.number, repo) as { id: number; issue_number: number; state: string } | undefined;
 
       if (existing) {
-        updateTicketInfo(existing.id, issue.title, issue.body);
+        updateTicketInfo(existing.id, issue.title, issue.body, openspecAvailable);
         if (existing.state === "queued") {
           allTicketsToAssess.push({ ticket: { id: existing.id, issue_number: existing.issue_number }, issue, repo });
           allResults.push({ repo, issue: issue.number, state: "queued" });
@@ -57,7 +65,7 @@ export async function POST() {
         continue;
       }
 
-      const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body);
+      const ticket = upsertTicket(issue.number, repo, issue.title, "queued", issue.body, openspecAvailable);
       addNotification(ticket.id, "queued", `Imported ticket #${issue.number}: ${issue.title}`);
       allResults.push({ repo, issue: issue.number, state: "queued" });
       allTicketsToAssess.push({ ticket, issue, repo });

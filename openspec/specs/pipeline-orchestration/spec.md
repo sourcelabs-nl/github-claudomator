@@ -2,11 +2,9 @@
 
 ## Purpose
 Orchestrate the end-to-end ticket automation pipeline, managing ticket lifecycle states, spawning pipeline scripts, streaming logs, persisting data, and ensuring robust recovery from failures.
-
 ## Requirements
-
 ### Requirement: Auto-assess, manual-plan pipeline
-Importing tickets SHALL automatically trigger assessment. The user MUST explicitly click "Start" on an `assessed` or `blocked` ticket to begin planning. The user MUST explicitly click "Implement" to begin implementation.
+Importing tickets SHALL automatically trigger assessment. The user MUST explicitly click "Start" on an `assessed` or `blocked` ticket to begin planning. The user MUST explicitly click "Implement" to begin implementation. For assessed tickets, the user MAY choose to implement directly (skipping planning) or to plan first — both options SHALL be available regardless of the assessed complexity.
 
 #### Scenario: Imported tickets are auto-assessed
 - **WHEN** tickets are imported via "Refresh"
@@ -19,6 +17,11 @@ Importing tickets SHALL automatically trigger assessment. The user MUST explicit
 #### Scenario: Implementation requires explicit approval
 - **WHEN** a ticket is in `plan_ready` state
 - **THEN** implementation only begins when the user clicks "Implement"
+
+#### Scenario: Direct implementation from assessed state
+- **WHEN** a ticket is in `assessed` state
+- **AND** the user clicks "Implement"
+- **THEN** the ticket transitions directly from `assessed` to `implementing` (skipping `planning`, `plan_ready`, and `approved` states)
 
 ### Requirement: MANDATORY --dangerously-skip-permissions on all Claude invocations
 All `claude -p` invocations in pipeline scripts MUST include the `--dangerously-skip-permissions` flag. Without this flag, Claude Code will hang waiting for interactive permission prompts, which is impossible in headless mode.
@@ -98,17 +101,21 @@ The runner SHALL write stdout/stderr chunks from pipeline scripts to the `ticket
 
 ### Requirement: SQLite database schema
 The system SHALL maintain a SQLite database with:
-- A `tickets` table (id, issue_number, repo, title, state, assessment_summary, plan_summary, implementation_summary, questions, pr_url, feedback, clarification_comment_id, assessment_comment_id, description, pid, created_at, updated_at)
+- A `tickets` table (id, issue_number, repo, title, state, assessment_summary, plan_summary, implementation_summary, questions, pr_url, feedback, clarification_comment_id, assessment_comment_id, description, pid, complexity, openspec_available, created_at, updated_at)
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, implemented, blocked, rejected, dismissed, archived.
+Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, implemented, blocked, dismissed, archived.
 
 The database uses WAL mode for concurrent read/write access. Migrations are handled inline — new columns are added on startup if they don't exist.
 
 #### Scenario: Ticket record created on import
 - **WHEN** a new ticket is imported
 - **THEN** a row is inserted into the `tickets` table with state `queued`
+
+#### Scenario: Ticket stores openspec_available
+- **WHEN** a ticket is created or updated during scan
+- **THEN** the `openspec_available` column reflects whether the target repo has an `openspec/` directory
 
 #### Scenario: Notification created on state change
 - **WHEN** a ticket's state changes
@@ -265,3 +272,27 @@ The `claude-stream.sh` script SHALL append a newline after each streamed assista
 #### Scenario: Consecutive messages separated
 - **WHEN** Claude Code streams multiple assistant message events
 - **THEN** each message appears on a new line in the log output
+
+### Requirement: Store complexity classification
+The system SHALL store the `complexity` field from the assessment result on the ticket record. The `tickets` database table SHALL have a `complexity` column (TEXT, nullable). The complexity value is set during assessment and used by the dashboard to inform the user's decision.
+
+#### Scenario: Complexity stored on assessment
+- **WHEN** a ticket is assessed as `"clear"` with a `complexity` value
+- **THEN** the `complexity` field is stored on the ticket record
+
+#### Scenario: Complexity nullable for legacy tickets
+- **WHEN** a ticket was assessed before the complexity feature existed
+- **THEN** the `complexity` field is `NULL`
+
+### Requirement: Worktree creation for direct implementation
+When implementation is triggered for a ticket without an existing worktree or remote branch (direct implementation from assessed state), the implementation script SHALL create a fresh worktree and branch from the default branch instead of failing with an error.
+
+#### Scenario: Direct implementation creates fresh worktree
+- **WHEN** implementation starts for an assessed ticket with no prior planning
+- **AND** no remote branch exists for the ticket
+- **THEN** the script creates a new branch and worktree from the default branch
+
+#### Scenario: Existing worktree reused
+- **WHEN** implementation starts for a ticket that already has a worktree (e.g., from planning)
+- **THEN** the existing worktree is used as before
+

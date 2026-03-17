@@ -2,9 +2,7 @@
 
 ## Purpose
 Fetch tickets from a GitHub Project (v2) board, import them into the local database, manage repository cloning, and handle project board status updates.
-
 ## Requirements
-
 ### Requirement: Fetch tickets from GitHub Project board
 The system SHALL read tickets from a configured GitHub Project (v2) board's "Ready" column using the GitHub GraphQL API via `gh api graphql` with the organization-level query. It SHALL return the issue number, title, body, and comment thread for each ticket.
 
@@ -17,16 +15,15 @@ The system SHALL read tickets from a configured GitHub Project (v2) board's "Rea
 - **THEN** it returns an empty list
 
 ### Requirement: Import tickets with description
-The system SHALL add fetched tickets to the database in `queued` state, storing the GitHub issue body as the ticket description. Already-imported tickets SHALL have their title and description updated from the latest GitHub data.
+The system SHALL add fetched tickets to the database in `queued` state, storing the GitHub issue body as the ticket description and the repo's OpenSpec availability. Already-imported tickets SHALL have their title, description, and `openspec_available` updated from the latest data.
 
-#### Scenario: New tickets imported as queued
+#### Scenario: New tickets imported as queued with openspec_available
 - **WHEN** tickets are fetched from GitHub
-- **THEN** new tickets are inserted into the database with state `queued` and their issue body stored as description
-- **AND** no further processing is triggered
+- **THEN** new tickets are inserted into the database with state `queued`, their issue body stored as description, and `openspec_available` set based on whether the target repo contains an `openspec/` directory
 
-#### Scenario: Existing tickets updated
+#### Scenario: Existing tickets updated with openspec_available
 - **WHEN** a ticket already exists in the database
-- **THEN** its title and description are updated with the latest data from GitHub
+- **THEN** its title, description, and `openspec_available` are updated with the latest data
 
 #### Scenario: Queued tickets re-assessed on scan
 - **WHEN** an existing ticket is in `queued` state (e.g. after a restart)
@@ -109,3 +106,4 @@ The system SHALL move a ticket's status on the GitHub Project board to the confi
 - **WHEN** the project board update fails (e.g., permissions, network)
 - **THEN** planning still proceeds — the move is best-effort
 - **AND** a warning notification is created for the ticket so the failure is visible on the dashboard
+

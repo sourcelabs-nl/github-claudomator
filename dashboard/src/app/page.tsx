@@ -25,6 +25,7 @@ interface Ticket {
   assessment_summary: string | null;
   implementation_summary: string | null;
   complexity: string | null;
+  openspec_available: string | null;
   pid: number | null;
   created_at: string;
   updated_at: string;
@@ -79,7 +80,13 @@ const STATE_SORT_ORDER: Record<string, number> = {
 };
 
 function getTicketStatusLine(ticket: Ticket): string | null {
-  if (ticket.state === "assessed") return "Assessment complete. Choose Plan or Implement.";
+  if (ticket.state === "assessed") {
+    const isOpenSpec = ticket.openspec_available === "true";
+    const isComplex = ticket.complexity === "complex";
+    if (!isOpenSpec && isComplex) return "Complex ticket \u2014 planning unavailable (OpenSpec not detected in this repo).";
+    if (!isOpenSpec) return "Assessment complete. Ready to implement.";
+    return "Assessment complete. Choose Plan or Implement.";
+  }
   if (ticket.state === "needs_clarification" && ticket.questions) {
     const count = ticket.questions.split("\n").filter((q) => q.trim()).length;
     return `${count} question${count === 1 ? "" : "s"} need${count === 1 ? "s" : ""} answering. Click Answer Questions to respond.`;
@@ -1036,36 +1043,60 @@ export default function Home() {
 
     return (
       <div className="flex items-center gap-2">
-        {ticket.state === "assessed" && (
-          <>
-            {ticket.complexity && (
-              <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${ticket.complexity === "simple" ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400" : "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400"}`}>
-                {ticket.complexity === "simple" ? "Simple" : "Complex"}
+        {ticket.state === "assessed" && (() => {
+          const isOpenSpec = ticket.openspec_available === "true";
+          const isComplex = ticket.complexity === "complex";
+          // Flow matrix: recommend OpenSpec for complex+openspec, Direct for everything else
+          const recommendOpenSpec = isOpenSpec && isComplex;
+          // Show Plan button: always if OpenSpec available, or opt-in for complex non-OpenSpec
+          const showPlan = isOpenSpec || isComplex;
+          // Flow label
+          const flowLabel = recommendOpenSpec ? "OpenSpec" : "Direct";
+          const flowColor = recommendOpenSpec
+            ? "bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400"
+            : "bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400";
+
+          return (
+            <>
+              {/* Flow indicator */}
+              <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${flowColor}`}>
+                {flowLabel === "Direct" ? "\u26A1" : "\uD83D\uDCCB"} {flowLabel}
+                {ticket.complexity && <span className="opacity-60"> · {ticket.complexity === "simple" ? "Simple" : "Complex"}</span>}
               </span>
-            )}
-            <button
-              onClick={(e) => { e.stopPropagation(); handleStart(ticket.id); }}
-              disabled={isAnyAction(ticket.id)}
-              className={`${btnClass} ${ticket.complexity === "simple" ? "bg-purple-500 hover:bg-purple-600" : "bg-purple-600 hover:bg-purple-700 ring-2 ring-purple-400"}`}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
-              </svg>
-              {isAction(ticket.id, "start") ? "Planning..." : "Plan"}
-            </button>
-            <button
-              onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
-              disabled={isAnyAction(ticket.id)}
-              className={`${btnClass} ${ticket.complexity === "simple" ? "bg-green-600 hover:bg-green-700 ring-2 ring-green-400" : "bg-green-500 hover:bg-green-600"}`}
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
-              </svg>
-              Implement
-            </button>
-            {instructBtn}
-          </>
-        )}
+              {/* Plan button: shown when OpenSpec available or complex non-OpenSpec (opt-in) */}
+              {showPlan && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!isOpenSpec) {
+                      if (!window.confirm("This repo doesn't have OpenSpec. Provision it into the worktree for planning? The commands won't be committed to the repo.")) return;
+                    }
+                    handleStart(ticket.id);
+                  }}
+                  disabled={isAnyAction(ticket.id)}
+                  className={`${btnClass} ${recommendOpenSpec ? "bg-purple-600 hover:bg-purple-700 ring-2 ring-purple-400" : "bg-purple-500 hover:bg-purple-600"}`}
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
+                  </svg>
+                  {isAction(ticket.id, "start") ? "Planning..." : "Plan"}
+                </button>
+              )}
+              {/* Implement button */}
+              <button
+                onClick={(e) => { e.stopPropagation(); setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" }); }}
+                disabled={isAnyAction(ticket.id)}
+                className={`${btnClass} ${!recommendOpenSpec ? "bg-green-600 hover:bg-green-700 ring-2 ring-green-400" : "bg-green-500 hover:bg-green-600"}`}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z" />
+                </svg>
+                Implement
+              </button>
+              {instructBtn}
+            </>
+          );
+        })()}
         {ticket.state === "needs_clarification" && (
           <button
             onClick={(e) => { e.stopPropagation(); setFeedbackDialogTicket(ticket); }}

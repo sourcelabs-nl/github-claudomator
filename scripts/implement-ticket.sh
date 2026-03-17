@@ -65,7 +65,7 @@ sync_with_main
 # Ensure worktree has sandbox network config for npm/maven access
 ensure_worktree_sandbox_network
 
-# Run Claude Code headless with /opsx:apply
+# Run Claude Code headless with /openspec-apply-change
 # Ensure we're in the worktree for all claude and git operations
 cd "$WORKTREE_DIR"
 echo "Working directory: $(pwd)" >&2
@@ -83,6 +83,11 @@ if [ -n "$ASSESSMENT_SUMMARY" ]; then
   DIRECT_IMPL=true
 fi
 
+# Provision OpenSpec skills into the worktree (only needed for OpenSpec flow)
+if [ "$DIRECT_IMPL" = false ]; then
+  ensure_worktree_openspec_skills
+fi
+
 QUALITY_CHECKS="Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results."
 QUALITY_SUFFIX="After completing all changes: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing. CRITICAL: You MUST NOT finish with broken tests or non-compiling code. If tests fail or the code does not compile, keep fixing until everything passes. Do not stop and report success while there are compilation errors or test failures — iterate until the build is fully green."
 
@@ -93,7 +98,7 @@ ${ASSESSMENT_SUMMARY}
 
 ${QUALITY_SUFFIX}"
 else
-  PROMPT="${INSTRUCTIONS_BLOCK}${QUALITY_CHECKS} Then proceed with: /opsx:apply ${CHANGE_NAME} — ${QUALITY_SUFFIX}"
+  PROMPT="${INSTRUCTIONS_BLOCK}${QUALITY_CHECKS} Then proceed with: /openspec-apply-change ${CHANGE_NAME} — ${QUALITY_SUFFIX}"
 fi
 MAX_IMPL_ATTEMPTS=$(grep 'max_impl_attempts:' "$PROJECT_ROOT/config.yaml" | head -1 | awk '{print $2}')
 MAX_IMPL_ATTEMPTS="${MAX_IMPL_ATTEMPTS:-3}"
@@ -128,7 +133,7 @@ if [ "$DIRECT_IMPL" = false ]; then
   for attempt in $(seq 1 $MAX_VERIFY_ATTEMPTS); do
     echo "Verifying implementation (attempt ${attempt}/${MAX_VERIFY_ATTEMPTS})..." >&2
     cd "$WORKTREE_DIR"
-    VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "When verifying, fix ALL issues you find — including minor, cosmetic, and non-blocking ones (e.g. misleading translation keys, naming inconsistencies, missing edge cases). Do not leave suggestions for later. /opsx:verify ${CHANGE_NAME}") || true
+    VERIFY_RESULT=$("$SCRIPT_DIR/claude-stream.sh" "When verifying, fix ALL issues you find — including minor, cosmetic, and non-blocking ones (e.g. misleading translation keys, naming inconsistencies, missing edge cases). Do not leave suggestions for later. /openspec-verify-change ${CHANGE_NAME}") || true
     echo "Verification finished." >&2
 
     # Check if verify found issues (look for files changed)
@@ -145,7 +150,7 @@ if [ "$DIRECT_IMPL" = false ]; then
   # Archive the change
   cd "$WORKTREE_DIR"
   echo "Archiving change..." >&2
-  "$SCRIPT_DIR/claude-stream.sh" "/opsx:archive ${CHANGE_NAME}" >/dev/null || true
+  "$SCRIPT_DIR/claude-stream.sh" "/openspec-archive-change ${CHANGE_NAME}" >/dev/null || true
   if ! git diff --quiet || ! git diff --cached --quiet; then
     git add -A 2>&1 >&2
     git commit -m "chore: archive openspec change for #${ISSUE_NUMBER}" 2>&1 >&2 || true

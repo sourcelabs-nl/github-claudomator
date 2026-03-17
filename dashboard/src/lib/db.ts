@@ -70,6 +70,9 @@ export function getDb(): Database.Database {
     if (!columns.some((c) => c.name === "complexity")) {
       _db.exec("ALTER TABLE tickets ADD COLUMN complexity TEXT");
     }
+    if (!columns.some((c) => c.name === "openspec_available")) {
+      _db.exec("ALTER TABLE tickets ADD COLUMN openspec_available TEXT");
+    }
     // Rename state: pr_created → implemented
     _db.exec("UPDATE tickets SET state = 'implemented' WHERE state = 'pr_created'");
     _db.exec("UPDATE notifications SET event_type = 'implemented' WHERE event_type = 'pr_created'");
@@ -110,6 +113,7 @@ export interface Ticket {
   assessment_summary: string | null;
   implementation_summary: string | null;
   complexity: string | null;
+  openspec_available: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -130,21 +134,22 @@ export function getTicketById(id: number): Ticket | undefined {
   return getDb().prepare("SELECT * FROM tickets WHERE id = ?").get(id) as Ticket | undefined;
 }
 
-export function upsertTicket(issueNumber: number, repo: string, title: string, state: TicketState, description?: string): Ticket {
+export function upsertTicket(issueNumber: number, repo: string, title: string, state: TicketState, description?: string, openspecAvailable?: string): Ticket {
   const db = getDb();
   db.prepare(`
-    INSERT INTO tickets (issue_number, repo, title, state, description)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO tickets (issue_number, repo, title, state, description, openspec_available)
+    VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(issue_number, repo) DO UPDATE SET
       title = excluded.title,
       state = excluded.state,
       description = COALESCE(excluded.description, tickets.description),
+      openspec_available = COALESCE(excluded.openspec_available, tickets.openspec_available),
       updated_at = datetime('now')
-  `).run(issueNumber, repo, title, state, description ?? null);
+  `).run(issueNumber, repo, title, state, description ?? null, openspecAvailable ?? null);
   return db.prepare("SELECT * FROM tickets WHERE issue_number = ? AND repo = ?").get(issueNumber, repo) as Ticket;
 }
 
-export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string; complexity?: string }): void {
+export function updateTicketState(id: number, state: TicketState, extra?: { plan_summary?: string; questions?: string; pr_url?: string; feedback?: string; clarification_comment_id?: number; assessment_comment_id?: number; assessment_summary?: string; implementation_summary?: string; complexity?: string; openspec_available?: string }): void {
   const sets = ["state = ?", "updated_at = datetime('now')"];
   const params: unknown[] = [state];
 
@@ -184,15 +189,19 @@ export function updateTicketState(id: number, state: TicketState, extra?: { plan
     sets.push("complexity = ?");
     params.push(extra.complexity);
   }
+  if (extra?.openspec_available !== undefined) {
+    sets.push("openspec_available = ?");
+    params.push(extra.openspec_available);
+  }
   params.push(id);
 
   getDb().prepare(`UPDATE tickets SET ${sets.join(", ")} WHERE id = ?`).run(...params);
 }
 
-export function updateTicketInfo(id: number, title: string, description?: string): void {
+export function updateTicketInfo(id: number, title: string, description?: string, openspecAvailable?: string): void {
   getDb().prepare(`
-    UPDATE tickets SET title = ?, description = COALESCE(?, description), updated_at = datetime('now') WHERE id = ?
-  `).run(title, description ?? null, id);
+    UPDATE tickets SET title = ?, description = COALESCE(?, description), openspec_available = COALESCE(?, openspec_available), updated_at = datetime('now') WHERE id = ?
+  `).run(title, description ?? null, openspecAvailable ?? null, id);
 }
 
 export function addNotification(ticketId: number | null, eventType: string, message: string): void {

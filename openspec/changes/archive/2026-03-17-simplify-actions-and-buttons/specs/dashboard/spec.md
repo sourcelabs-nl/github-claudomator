@@ -97,6 +97,8 @@ The dashboard SHALL sort tickets so that actionable tickets appear at the top. S
 - **WHEN** multiple tickets share the same state
 - **THEN** they are sorted by most recently updated first
 
+## ADDED Requirements
+
 ### Requirement: Simplified ticket menu
 The dashboard SHALL provide a context menu (three-dot icon) with only corrective and administrative actions. The menu items SHALL be consistent across non-terminal states: Restart (where applicable), Dismiss, and Refresh from GitHub. "Provide Feedback", "Re-assess", "Re-implement", and "Reject" are removed from the menu.
 

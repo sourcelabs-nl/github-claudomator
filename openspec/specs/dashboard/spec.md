@@ -2,9 +2,7 @@
 
 ## Purpose
 Provide a web-based interface for managing the ticket automation pipeline, including importing tickets, monitoring pipeline state, reviewing plans, triggering implementation, and viewing real-time logs and notifications.
-
 ## Requirements
-
 ### Requirement: Refresh tickets from GitHub with auto-assessment and auto-archive
 The dashboard SHALL provide an icon-only refresh button (with tooltip "Import issues from GitHub") that fetches all tickets from the configured GitHub Project board's "Ready" column, adds new tickets in a `queued` state with auto-assessment, updates existing ticket titles and descriptions, and auto-archives pre-work tickets that are no longer in the Ready column. The button icon SHALL animate (spin) while a scan is in progress.
 
@@ -29,10 +27,10 @@ The dashboard SHALL provide an icon-only refresh button (with tooltip "Import is
 - **AND** questions are posted as a GitHub issue comment
 
 ### Requirement: Sync with GitHub
-The dashboard SHALL provide a "Sync with GitHub" menu option for tickets in most states. Syncing re-fetches the issue title and body from GitHub and updates the local ticket record.
+The dashboard SHALL provide a "Refresh from GitHub" menu option for tickets in most states. Refreshing re-fetches the issue title and body from GitHub and updates the local ticket record.
 
-#### Scenario: User syncs a ticket
-- **WHEN** the user clicks "Sync with GitHub" in the ticket menu
+#### Scenario: User refreshes a ticket from GitHub
+- **WHEN** the user clicks "Refresh from GitHub" in the ticket menu
 - **THEN** the latest issue title and body are fetched from GitHub and stored locally
 
 ### Requirement: Dark/light mode toggle
@@ -52,7 +50,7 @@ The dashboard SHALL provide a visible icon button in the header to toggle betwee
 - **THEN** dark mode is active
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, implemented, blocked, rejected, dismissed, archived) and relevant details.
+The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, implemented, blocked, dismissed, archived) and relevant details. The `rejected` state is removed from the state machine.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
@@ -71,15 +69,38 @@ The dashboard SHALL display the project name (from `config.yaml` `target.project
 - **THEN** the dashboard uses the repository name as the project name
 
 ### Requirement: Manual approval before planning
-The dashboard SHALL require explicit user action to start planning. A "Start" button SHALL be shown on tickets in the `assessed` or `blocked` state. Planning does not begin until the user clicks "Start".
+The dashboard SHALL require explicit user action to start planning. A "Plan" button SHALL be shown on tickets in the `assessed` state based on flow availability. Planning does not begin until the user clicks "Plan".
 
-#### Scenario: User starts planning for an assessed ticket
-- **WHEN** the user clicks "Start" on a ticket in `assessed` or `blocked` state
-- **THEN** the ticket state changes to `planning` and the planning pipeline is triggered
+#### Scenario: Plan button shown for OpenSpec-available repo (any complexity)
+- **WHEN** a ticket is in `assessed` state
+- **AND** the ticket has `openspec_available = true`
+- **THEN** a "Plan" button is shown alongside the "Implement" button
 
-#### Scenario: Assessed ticket is not planned automatically
-- **WHEN** a ticket reaches `assessed` state after auto-assessment
-- **THEN** it remains in `assessed` state until the user explicitly clicks "Start"
+#### Scenario: Plan button shown with opt-in for complex ticket in non-OpenSpec repo
+- **WHEN** a ticket is in `assessed` state
+- **AND** the ticket has `openspec_available = false`
+- **AND** the ticket has `complexity = "complex"`
+- **THEN** a "Plan" button is shown alongside the "Implement" button
+- **AND** clicking "Plan" shows a confirm dialog: "This repo doesn't have OpenSpec. Provision it into the worktree for planning? The commands won't be committed to the repo."
+- **AND** the user must confirm before planning begins
+
+#### Scenario: Plan button hidden for simple ticket in non-OpenSpec repo
+- **WHEN** a ticket is in `assessed` state
+- **AND** the ticket has `openspec_available = false`
+- **AND** the ticket has `complexity = "simple"`
+- **THEN** only the "Implement" button is shown (no "Plan" button)
+
+#### Scenario: Recommended action emphasis for OpenSpec-available complex ticket
+- **WHEN** a ticket has `openspec_available = true` and `complexity = "complex"`
+- **THEN** the "Plan" button is visually emphasized as the recommended action
+
+#### Scenario: Recommended action emphasis for simple ticket
+- **WHEN** a ticket has `complexity = "simple"` (regardless of OpenSpec availability)
+- **THEN** the "Implement" button is visually emphasized as the recommended action
+
+#### Scenario: Recommended action emphasis for non-OpenSpec complex ticket
+- **WHEN** a ticket has `openspec_available = false` and `complexity = "complex"`
+- **THEN** the "Implement" button is visually emphasized as the recommended action
 
 ### Requirement: Review plan via draft PR
 The dashboard SHALL show a "Review Plan PR" link for tickets in `plan_ready` state, pointing to the draft PR on GitHub that contains the OpenSpec artifacts.
@@ -96,25 +117,13 @@ The dashboard SHALL provide an "Implement" button for tickets in `plan_ready` st
 - **THEN** an implementation dialog appears with an optional instructions text area
 - **AND** clicking "Start Implementation" triggers the pipeline, passing any instructions to the implementation script
 
-### Requirement: Reject tickets
-The dashboard SHALL provide a "Reject" button in the menu for tickets in `plan_ready` state.
-
-#### Scenario: User rejects a plan
-- **WHEN** the user clicks "Reject" on a ticket in `plan_ready` state
-- **THEN** the ticket state is updated to `rejected`
-
 ### Requirement: Re-assess tickets needing clarification
-The dashboard SHALL provide a "Provide Feedback" button and a "Re-assess" menu option for tickets in `needs_clarification` state.
+The dashboard SHALL provide an "Answer Questions" button for tickets in `needs_clarification` state. Clicking it opens a dialog with a question carousel guiding the user through each clarification question. On submission, answers are stored and the ticket is re-assessed with the new context.
 
-#### Scenario: User provides feedback
-- **WHEN** the user clicks "Provide Feedback" on a ticket in `needs_clarification` state
-- **THEN** a feedback dialog opens, guiding the user through each clarification question one by one
+#### Scenario: User answers clarification questions
+- **WHEN** the user clicks "Answer Questions" on a ticket in `needs_clarification` state
+- **THEN** a dialog opens guiding the user through each question one by one
 - **AND** on submission, feedback is stored and the ticket is re-assessed with the new context
-
-#### Scenario: User triggers re-assessment without feedback
-- **WHEN** the user clicks "Re-assess" in the ticket menu
-- **THEN** the assessment runs again including any new comments on the GitHub issue
-- **AND** on success, the ticket transitions to `assessed` (not directly to planning)
 
 ### Requirement: Interrupt running processes
 The dashboard SHALL provide an "Interrupt" button for tickets in active states (`assessing`, `planning`, `implementing`). Interrupting kills the running Claude process and marks the ticket as `blocked`.
@@ -222,7 +231,7 @@ The log panel SHALL format log content for readability instead of displaying raw
 - **THEN** they are rendered as-is in the default text color
 
 ### Requirement: Ticket list sorted by actionable state
-The dashboard SHALL sort tickets so that actionable tickets (requiring user input) appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then terminal states (queued, approved, implemented, blocked, rejected, archived). Within the same state, newer tickets appear first.
+The dashboard SHALL sort tickets so that actionable tickets appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then queued, approved, implemented, blocked, dismissed, archived. The `rejected` state is removed from the sort order.
 
 #### Scenario: Assessed tickets at top
 - **WHEN** the dashboard displays tickets
@@ -317,11 +326,12 @@ The project SHALL configure a `PostToolUse` HTTP hook in `.claude/settings.json`
 - **THEN** `.claude/settings.json` contains a `PostToolUse` HTTP hook targeting `http://localhost:3000/api/hooks` with a 5-second timeout
 
 ### Requirement: Archive completed tickets
-The dashboard SHALL provide an "Archive" button for tickets in `implemented` state. Archiving cleans up any local worktree and branch, then moves the ticket to an `archived` state, indicating the work is done and the PR has been merged.
+The dashboard SHALL provide an "Archive" button for tickets in `implemented` state. The user MUST confirm before archiving. The confirmation message SHALL state: "Mark this ticket as completed. Continue?" Archiving cleans up any local worktree and branch, then moves the ticket to an `archived` state.
 
 #### Scenario: User archives a completed ticket
 - **WHEN** the user clicks "Archive" on a ticket in `implemented` state
-- **THEN** the local worktree and branch are cleaned up
+- **THEN** a confirmation dialog appears with the message "Mark this ticket as completed. Continue?"
+- **AND** on confirmation, the local worktree and branch are cleaned up
 - **AND** the ticket state is updated to `archived`
 - **AND** a notification is created
 
@@ -330,11 +340,12 @@ The dashboard SHALL provide an "Archive" button for tickets in `implemented` sta
 - **THEN** tickets in `archived` state appear below all other tickets
 
 ### Requirement: Dismiss tickets
-The dashboard SHALL provide a "Dismiss" option in the context menu for tickets in any state except `dismissed`. Dismissing cleans up any local worktree and branch, then moves the ticket to a `dismissed` state. The user MUST confirm before dismissing.
+The dashboard SHALL provide a "Dismiss" option in the context menu for tickets in any state except `dismissed` and `archived`. Dismissing cleans up any local worktree and branch, then moves the ticket to a `dismissed` state. The user MUST confirm before dismissing. The confirmation message SHALL state: "Clean up the worktree and stop tracking this ticket. Continue?"
 
 #### Scenario: User dismisses a ticket
-- **WHEN** the user clicks "Dismiss" in the ticket menu and confirms
-- **THEN** the local worktree and branch are cleaned up
+- **WHEN** the user clicks "Dismiss" in the ticket menu
+- **THEN** a confirmation dialog appears with the message "Clean up the worktree and stop tracking this ticket. Continue?"
+- **AND** on confirmation, the local worktree and branch are cleaned up
 - **AND** the ticket state is updated to `dismissed`
 - **AND** a notification is created
 
@@ -359,30 +370,8 @@ The dashboard SHALL provide a "Retry" button for tickets in `blocked` state. The
 - **WHEN** a blocked ticket has a plan summary but no PR URL → retry triggers planning
 - **WHEN** a blocked ticket has neither → retry triggers assessment
 
-### Requirement: Provide feedback on implemented tickets
-The dashboard SHALL provide a "Provide Feedback" option (via menu and primary action) for tickets in `implemented` state. Feedback is submitted as instructions to the re-implementation pipeline, allowing the user to describe what needs to change without a full restart or re-assessment.
-
-#### Scenario: User provides feedback on implementation
-- **WHEN** the user clicks "Provide Feedback" on a ticket in `implemented` state
-- **THEN** a feedback dialog opens with "Feedback on Implementation" heading and placeholder text "What needs to change in the implementation..."
-- **AND** on submission, the feedback is passed as instructions to the retry/re-implement pipeline
-
-### Requirement: Re-assess implemented tickets
-The dashboard SHALL provide a "Re-assess" option (via menu) for tickets in `implemented` state. This re-runs the assessment from scratch, useful when the ticket requirements have changed significantly.
-
-#### Scenario: User re-assesses an implemented ticket
-- **WHEN** the user clicks "Re-assess" on a ticket in `implemented` state
-- **THEN** the ticket is re-assessed using the latest issue data from GitHub
-
-### Requirement: Re-implement completed tickets
-The dashboard SHALL provide a "Re-implement" option (via menu) for tickets in `implemented` state. This re-triggers the implementation pipeline without requiring a full restart.
-
-#### Scenario: User re-implements a completed ticket
-- **WHEN** the user clicks "Re-implement" on a ticket in `implemented` state
-- **THEN** the ticket state is reset to `implementing` and the implementation pipeline runs again
-
 ### Requirement: Restart tickets
-The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, `implemented`, or `rejected` state. Restarting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before restarting.
+The dashboard SHALL provide a "Restart" option (via menu) for tickets in `plan_ready`, `blocked`, `implemented`, `queued`, or `archived` state. Restarting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before restarting. The confirmation message SHALL state: "Close the PR, delete the branch, and re-assess from scratch. Continue?"
 
 #### Scenario: User restarts a ticket
 - **WHEN** the user clicks "Restart" and confirms
@@ -480,3 +469,104 @@ The `start.sh` and `stop.sh` scripts SHALL read the `dashboard.port` value from 
 #### Scenario: Default port when value is empty
 - **WHEN** `config.yaml` exists but does not contain a `port:` line
 - **THEN** both scripts default to port 3000
+
+### Requirement: Display complexity recommendation
+The dashboard SHALL display the ticket's complexity classification on assessed tickets. The recommended action ("Plan" or "Implement") SHALL be visually emphasized based on the complexity value. When complexity is `"simple"`, the "Implement" button is visually emphasized. When complexity is `"complex"`, the "Start" (plan) button is visually emphasized.
+
+#### Scenario: Simple ticket highlights Implement button
+- **WHEN** an assessed ticket has `complexity: "simple"`
+- **THEN** the "Implement" button is visually emphasized as the recommended action
+
+#### Scenario: Complex ticket highlights Plan button
+- **WHEN** an assessed ticket has `complexity: "complex"`
+- **THEN** the "Start" (plan) button is visually emphasized as the recommended action
+
+#### Scenario: No complexity value shows both equally
+- **WHEN** an assessed ticket has no complexity value (legacy ticket)
+- **THEN** both buttons are shown without emphasis on either
+
+### Requirement: Display complexity badge
+The dashboard SHALL display a complexity badge on assessed tickets showing "Simple" or "Complex" to inform the user's decision.
+
+#### Scenario: Simple badge shown
+- **WHEN** an assessed ticket has `complexity: "simple"`
+- **THEN** a "Simple" badge is displayed on the ticket card
+
+#### Scenario: Complex badge shown
+- **WHEN** an assessed ticket has `complexity: "complex"`
+- **THEN** a "Complex" badge is displayed on the ticket card
+
+### Requirement: Display flow indicator
+The dashboard SHALL display a flow indicator on assessed tickets showing which pipeline flow is active or recommended, replacing the current complexity-only badge. The indicator shows "Direct" or "OpenSpec" as the primary label with complexity as secondary context.
+
+#### Scenario: Direct flow indicator for simple ticket
+- **WHEN** a ticket has `complexity = "simple"` and `openspec_available = false`
+- **THEN** the flow indicator shows "Direct" with "Simple" as secondary context
+
+#### Scenario: Direct flow indicator with OpenSpec available
+- **WHEN** a ticket has `complexity = "simple"` and `openspec_available = true`
+- **THEN** the flow indicator shows "Direct" as recommended with "Simple" as secondary context
+
+#### Scenario: OpenSpec flow indicator for complex ticket
+- **WHEN** a ticket has `complexity = "complex"` and `openspec_available = true`
+- **THEN** the flow indicator shows "OpenSpec" as recommended with "Complex" as secondary context
+
+#### Scenario: Direct flow indicator for complex non-OpenSpec ticket
+- **WHEN** a ticket has `complexity = "complex"` and `openspec_available = false`
+- **THEN** the flow indicator shows "Direct" as recommended with "Complex" as secondary context
+- **AND** a warning is shown: "Planning unavailable — OpenSpec not detected in this repo"
+
+### Requirement: Opt-in provisioning confirm dialog
+The dashboard SHALL show a confirmation dialog when a user clicks "Plan" on a ticket where `openspec_available = false`. The dialog explains that OpenSpec skills will be provisioned into the worktree for planning purposes only and won't be committed to the repo.
+
+#### Scenario: User confirms provisioning
+- **WHEN** the user clicks "Plan" on a ticket with `openspec_available = false`
+- **AND** the confirm dialog appears
+- **AND** the user clicks "OK"
+- **THEN** the planning pipeline is triggered with a flag indicating provisioning is needed
+
+#### Scenario: User cancels provisioning
+- **WHEN** the user clicks "Plan" on a ticket with `openspec_available = false`
+- **AND** the confirm dialog appears
+- **AND** the user clicks "Cancel"
+- **THEN** no action is taken and the ticket remains in `assessed` state
+
+### Requirement: Simplified ticket menu
+The dashboard SHALL provide a context menu (three-dot icon) with only corrective and administrative actions. The menu items SHALL be consistent across non-terminal states: Restart (where applicable), Dismiss, and Refresh from GitHub. "Provide Feedback", "Re-assess", "Re-implement", and "Reject" are removed from the menu.
+
+#### Scenario: Menu for assessed ticket
+- **WHEN** the user opens the menu on an `assessed` ticket
+- **THEN** the menu shows: Restart, Dismiss, Refresh from GitHub
+
+#### Scenario: Menu for plan_ready ticket
+- **WHEN** the user opens the menu on a `plan_ready` ticket
+- **THEN** the menu shows: Restart, Dismiss, Refresh from GitHub
+
+#### Scenario: Menu for implemented ticket
+- **WHEN** the user opens the menu on an `implemented` ticket
+- **THEN** the menu shows: Restart, Dismiss, Refresh from GitHub
+
+#### Scenario: Menu for blocked ticket
+- **WHEN** the user opens the menu on a `blocked` ticket
+- **THEN** the menu shows: Restart, Dismiss, Refresh from GitHub
+
+#### Scenario: Menu for needs_clarification ticket
+- **WHEN** the user opens the menu on a `needs_clarification` ticket
+- **THEN** the menu shows: Restart, Dismiss, Refresh from GitHub
+
+#### Scenario: Menu for archived ticket
+- **WHEN** the user opens the menu on an `archived` ticket
+- **THEN** the menu shows: Restart, Refresh from GitHub
+
+### Requirement: start.sh PID file tracks the actual Next.js process
+The `start.sh` script SHALL launch `npx next dev` without piping through intermediate commands, so that `$!` captures the PID of the actual Next.js process. The PID file SHALL contain the PID of the `npx next dev` process, not a downstream filter process.
+
+#### Scenario: PID file contains Next.js process PID
+- **WHEN** `start.sh` launches the dashboard
+- **THEN** the PID written to `.dashboard.pid` is the PID of the `npx next dev` process
+- **AND** `stop.sh` can terminate the Next.js server by killing this PID
+
+#### Scenario: No orphan processes after stop
+- **WHEN** `stop.sh` is run after `start.sh`
+- **THEN** no Next.js or node processes remain running on the dashboard port
+

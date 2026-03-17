@@ -64,6 +64,25 @@ ensure_worktree_sandbox_network() {
   fi
 }
 
+# Copy OpenSpec skills from the automation repo into the worktree so that
+# headless Claude can invoke /openspec-ff-change, /openspec-apply-change, etc.
+# Must be called after WORKTREE_DIR is set.
+ensure_worktree_openspec_skills() {
+  local src_skills="$PROJECT_ROOT/.claude/skills"
+  if [ ! -d "$src_skills" ]; then
+    echo "Warning: no OpenSpec skills found at $src_skills" >&2
+    return
+  fi
+
+  mkdir -p "$WORKTREE_DIR/.claude/skills"
+  for skill_dir in "$src_skills"/openspec-*/; do
+    [ -d "$skill_dir" ] || continue
+    local name
+    name=$(basename "$skill_dir")
+    cp -r "$skill_dir" "$WORKTREE_DIR/.claude/skills/$name"
+  done
+}
+
 # Rebase the current worktree onto the latest default branch from origin.
 # Must be called from inside the worktree (after cd "$WORKTREE_DIR").
 # Requires: WORK_DIR to be set (the bare/main clone).
