@@ -1,5 +1,5 @@
 import { updateTicketState, addNotification } from "@/lib/db";
-import { postIssueComment } from "@/lib/github";
+import { safePostComment } from "@/lib/github";
 
 export interface ProcessPlanOpts {
   plan: { status: string; error?: string; doubts?: string[]; questions?: string[]; summary?: string; pr_url?: string };
@@ -14,6 +14,15 @@ export interface ProcessPlanReturn {
   pr_url?: string;
   error?: string;
   errorDetail?: string;
+}
+
+/** Format a script result into a human-readable error detail string. */
+export function formatScriptErrorDetail(result: { stderr: string; stdout: string; exitCode: number }): string {
+  return [
+    result.stderr && `stderr: ${result.stderr}`,
+    result.stdout && `stdout: ${result.stdout.slice(0, 2000)}`,
+    `exit code: ${result.exitCode}`,
+  ].filter(Boolean).join("\n\n");
 }
 
 /**
@@ -33,9 +42,7 @@ export function processPlanResult(opts: ProcessPlanOpts): ProcessPlanReturn {
     const questionsText = (plan.doubts ?? plan.questions ?? []).join("\n");
     updateTicketState(ticketId, "needs_clarification", { questions: questionsText });
     addNotification(ticketId, "needs_clarification", `Planning raised doubts for #${issueNumber}`);
-    try {
-      postIssueComment(repo, issueNumber, `Automation: Planning paused — needs clarification\n\n${questionsText}`);
-    } catch (err) { console.error(`Failed to post doubts comment for #${issueNumber}:`, err); }
+    safePostComment(repo, issueNumber, `Automation: Planning paused — needs clarification\n\n${questionsText}`);
     return { state: "needs_clarification" };
   }
 
@@ -44,9 +51,7 @@ export function processPlanResult(opts: ProcessPlanOpts): ProcessPlanReturn {
   updateTicketState(ticketId, "plan_ready", { plan_summary: summary, pr_url: prUrl });
   addNotification(ticketId, "plan_ready", `Plan ready for #${issueNumber}${prUrl ? ` — ${prUrl}` : ""}`);
 
-  try {
-    postIssueComment(repo, issueNumber, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
-  } catch (err) { console.error(`Failed to post plan-ready comment for #${issueNumber}:`, err); }
+  safePostComment(repo, issueNumber, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
 
   return { state: "plan_ready", pr_url: prUrl };
 }

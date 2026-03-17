@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
-import { fetchIssue, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
-import { processAssessmentResult } from "@/lib/assessment";
-import { processPlanResult } from "@/lib/planning";
+import { processAssessmentResult, validateAssessmentStatus, assessmentScriptArgs } from "@/lib/assessment";
+import { processPlanResult, formatScriptErrorDetail } from "@/lib/planning";
 import { processImplementationResult } from "@/lib/implementation";
+import { parseTicketRequest, fetchIssueOrError } from "@/lib/route-helpers";
 
 function inferRetryStage(ticket: { pr_url: string | null; plan_summary: string | null; implementation_summary: string | null }): "assess" | "plan" | "implement" {
   if (ticket.pr_url || ticket.implementation_summary) return "implement";
@@ -15,11 +15,12 @@ function inferRetryStage(ticket: { pr_url: string | null; plan_summary: string |
 }
 
 export async function POST(req: NextRequest) {
-  const { id, instructions } = await req.json();
-  if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
+  const parsed = await parseTicketRequest(req);
+  if (parsed.error) return parsed.error;
+  const { ticket, body } = parsed;
 
-  const ticket = getTicketById(id);
-  if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+  const instructions = body.instructions as string | undefined;
+
   const allowedStates = ["blocked", "implementing", "implemented", "plan_ready"];
   if (!allowedStates.includes(ticket.state)) {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
@@ -29,9 +30,9 @@ export async function POST(req: NextRequest) {
   const stage = inferRetryStage(ticket);
 
   if (stage === "assess") {
-    return retryAssess(ticket, target.repo, instructions);
+    return retryAssess(ticket, target.repo);
   } else if (stage === "plan") {
-    return retryPlan(ticket, target.repo, instructions);
+    return retryPlan(ticket, target.repo);
   } else {
     return retryImplement(ticket, target.repo, instructions);
   }
@@ -40,29 +41,21 @@ export async function POST(req: NextRequest) {
 async function retryAssess(
   ticket: { id: number; issue_number: number; repo: string; title: string; assessment_comment_id: number | null },
   repo: string,
-  _instructions?: string
 ) {
-  let issue;
-  try {
-    issue = fetchIssue(repo, ticket.issue_number);
-  } catch (err) {
-    return NextResponse.json({ error: "Failed to fetch issue", detail: String(err) }, { status: 500 });
-  }
+  const fetched = fetchIssueOrError(repo, ticket.issue_number);
+  if (fetched.error) return fetched.error;
+  const { issue } = fetched;
 
   updateTicketState(ticket.id, "assessing");
   addNotification(ticket.id, "assessing", `Retrying assessment for #${ticket.issue_number}`);
   appendStageDivider(ticket.id, "Retry Assessment");
 
-  const assessResult = await runScript("assess-ticket.sh", [
-    String(issue.number),
-    issue.title,
-    issue.body,
-    JSON.stringify(issue.comments),
-  ], { REPO: repo }, ticket.id);
+  const assessResult = await runScript("assess-ticket.sh", assessmentScriptArgs(issue), { REPO: repo }, ticket.id);
 
   let assessment;
   try {
     assessment = parseLastJson(assessResult.stdout);
+    validateAssessmentStatus(assessment);
   } catch {
     updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr}` });
     addNotification(ticket.id, "blocked", `Assessment retry failed for #${ticket.issue_number}`);
@@ -83,14 +76,10 @@ async function retryAssess(
 async function retryPlan(
   ticket: { id: number; issue_number: number; repo: string; title: string; plan_summary: string | null; assessment_summary: string | null },
   repo: string,
-  _instructions?: string
 ) {
-  let issue;
-  try {
-    issue = fetchIssue(repo, ticket.issue_number);
-  } catch (err) {
-    return NextResponse.json({ error: "Failed to fetch issue", detail: String(err) }, { status: 500 });
-  }
+  const fetched = fetchIssueOrError(repo, ticket.issue_number);
+  if (fetched.error) return fetched.error;
+  const { issue } = fetched;
 
   updateTicketState(ticket.id, "planning");
   addNotification(ticket.id, "planning", `Retrying planning for #${ticket.issue_number}`);
@@ -107,11 +96,7 @@ async function retryPlan(
   try {
     plan = parseLastJson(planResult.stdout);
   } catch {
-    const errorDetail = [
-      planResult.stderr && `stderr: ${planResult.stderr}`,
-      planResult.stdout && `stdout: ${planResult.stdout.slice(0, 2000)}`,
-      `exit code: ${planResult.exitCode}`,
-    ].filter(Boolean).join("\n\n");
+    const errorDetail = formatScriptErrorDetail(planResult);
     updateTicketState(ticket.id, "blocked", { questions: `Planning failed:\n\n${errorDetail}` });
     addNotification(ticket.id, "blocked", `Planning retry failed for #${ticket.issue_number}`);
     return NextResponse.json({ error: "Planning failed", detail: errorDetail }, { status: 500 });

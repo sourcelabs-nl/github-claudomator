@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
-import { postIssueComment } from "@/lib/github";
+import { safePostComment, feedbackCommentBody } from "@/lib/github";
 import { runScript } from "@/lib/runner";
+import { parseTicketRequest } from "@/lib/route-helpers";
 
 export async function POST(req: NextRequest) {
-  const { id, feedback } = await req.json();
-  if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
+  const parsed = await parseTicketRequest(req);
+  if (parsed.error) return parsed.error;
+  const { ticket, body } = parsed;
+
+  const feedback = body.feedback as string | undefined;
   if (!feedback || typeof feedback !== "string" || !feedback.trim()) {
     return NextResponse.json({ error: "feedback is required" }, { status: 400 });
   }
-
-  const ticket = getTicketById(id);
-  if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
 
   const disallowed = ["archived", "dismissed"];
   if (disallowed.includes(ticket.state)) {
@@ -22,12 +23,7 @@ export async function POST(req: NextRequest) {
   const target = getTargetForRepo(ticket.repo);
 
   // Post feedback as GitHub comment
-  try {
-    const commentBody = `## Automation: User Feedback\n\n${feedback.trim()}`;
-    postIssueComment(target.repo, ticket.issue_number, commentBody);
-  } catch (err) {
-    console.error(`Failed to post feedback comment for #${ticket.issue_number}:`, err);
-  }
+  safePostComment(target.repo, ticket.issue_number, feedbackCommentBody(feedback));
 
   updateTicketState(ticket.id, ticket.state as Parameters<typeof updateTicketState>[1], { feedback: feedback.trim() });
   addNotification(ticket.id, ticket.state, `Feedback posted for #${ticket.issue_number} — launching Claude`);

@@ -1,16 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
 import { moveToInProgress } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { processImplementationResult } from "@/lib/implementation";
+import { parseTicketRequest } from "@/lib/route-helpers";
 
 export async function POST(req: NextRequest) {
-  const { id, instructions } = await req.json();
-  if (!id) return NextResponse.json({ error: "id is required" }, { status: 400 });
+  const parsed = await parseTicketRequest(req);
+  if (parsed.error) return parsed.error;
+  const { ticket, body } = parsed;
 
-  const ticket = getTicketById(id);
-  if (!ticket) return NextResponse.json({ error: "Ticket not found" }, { status: 404 });
+  const instructions = body.instructions as string | undefined;
+
   if (ticket.state !== "plan_ready" && ticket.state !== "assessed") {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected 'plan_ready' or 'assessed'` }, { status: 400 });
   }

@@ -71,6 +71,15 @@ export function runScript(
   });
 }
 
+/** Clean up worktree and local branch for a ticket. Logs errors instead of throwing. */
+export async function cleanupWorktree(issueNumber: number, title: string, repo: string): Promise<void> {
+  try {
+    await runScript("restart-ticket.sh", [String(issueNumber), title], { REPO: repo });
+  } catch (err) {
+    console.error(`Worktree cleanup failed for #${issueNumber}:`, err);
+  }
+}
+
 export function interruptScript(ticketId: number): boolean {
   const child = runningProcesses.get(ticketId);
 

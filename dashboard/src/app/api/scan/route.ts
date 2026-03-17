@@ -5,7 +5,7 @@ import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, get
 import type { TicketState } from "@/lib/db";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
-import { processAssessmentResult } from "@/lib/assessment";
+import { processAssessmentResult, validateAssessmentStatus, assessmentScriptArgs } from "@/lib/assessment";
 import fs from "fs";
 import path from "path";
 
@@ -82,19 +82,12 @@ async function assessSingleTicket(
   addNotification(ticket.id, "assessing", `Assessing ticket #${ticket.issue_number}`);
 
   try {
-    const assessResult = await runScript("assess-ticket.sh", [
-      String(issue.number),
-      issue.title,
-      issue.body,
-      JSON.stringify(issue.comments),
-    ], { REPO: repo }, ticket.id);
+    const assessResult = await runScript("assess-ticket.sh", assessmentScriptArgs(issue), { REPO: repo }, ticket.id);
 
     let assessment;
     try {
       assessment = parseLastJson(assessResult.stdout);
-      if (assessment.status !== "clear" && assessment.status !== "needs_clarification" && assessment.status !== "rejected") {
-        throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
-      }
+      validateAssessmentStatus(assessment);
     } catch (err) {
       console.error(`Assessment parse/validation failed for #${ticket.issue_number}:`, err);
       updateTicketState(ticket.id, "blocked", { questions: `Assessment failed: ${assessResult.stderr || String(err)}` });

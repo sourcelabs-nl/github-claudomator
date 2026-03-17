@@ -1,5 +1,5 @@
 import { updateTicketState, addNotification } from "@/lib/db";
-import { postIssueComment, updateIssueComment } from "@/lib/github";
+import { postOrUpdateComment, safePostComment } from "@/lib/github";
 
 interface Assessment {
   summary?: string;
@@ -41,17 +41,11 @@ export function processAssessmentResult(opts: ProcessAssessmentOpts): string {
     addNotification(ticketId, "assessed", `Ticket #${issueNumber} rejected: ${reason.slice(0, 100)}`);
 
     if (postRejectionComment) {
-      try {
-        const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
-        if (existingAssessmentCommentId) {
-          updateIssueComment(repo, existingAssessmentCommentId, commentBody);
-        } else {
-          const commentId = postIssueComment(repo, issueNumber, commentBody);
-          if (commentId) {
-            updateTicketState(ticketId, "assessed", { assessment_comment_id: commentId });
-          }
-        }
-      } catch (err) { console.error(`Failed to post rejection comment for #${issueNumber}:`, err); }
+      const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
+      const commentId = postOrUpdateComment(repo, issueNumber, commentBody, existingAssessmentCommentId);
+      if (commentId) {
+        updateTicketState(ticketId, "assessed", { assessment_comment_id: commentId });
+      }
     }
 
     return "assessed";
@@ -62,13 +56,11 @@ export function processAssessmentResult(opts: ProcessAssessmentOpts): string {
     updateTicketState(ticketId, "needs_clarification", { questions: questionsText });
     addNotification(ticketId, "needs_clarification", `Ticket #${issueNumber} ${clarificationLabel === "Still Needs Clarification" ? "still needs" : "needs"} clarification`);
 
-    try {
-      const commentBody = `## Automation: ${clarificationLabel}\n\n${assessment.questions!.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-      const commentId = postIssueComment(repo, issueNumber, commentBody);
-      if (commentId) {
-        updateTicketState(ticketId, "needs_clarification", { clarification_comment_id: commentId });
-      }
-    } catch (err) { console.error(`Failed to post clarification comment for #${issueNumber}:`, err); }
+    const commentBody = `## Automation: ${clarificationLabel}\n\n${assessment.questions!.map((q: string) => `- [ ] ${q}`).join("\n")}`;
+    const commentId = safePostComment(repo, issueNumber, commentBody);
+    if (commentId) {
+      updateTicketState(ticketId, "needs_clarification", { clarification_comment_id: commentId });
+    }
 
     return "needs_clarification";
   }
@@ -78,48 +70,52 @@ export function processAssessmentResult(opts: ProcessAssessmentOpts): string {
   updateTicketState(ticketId, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
   addNotification(ticketId, "assessed", `Ticket #${issueNumber} assessed and ready`);
 
-  try {
-    const commentBody = formatAssessmentComment(assessment);
-    if (existingAssessmentCommentId) {
-      updateIssueComment(repo, existingAssessmentCommentId, commentBody);
-    } else {
-      const commentId = postIssueComment(repo, issueNumber, commentBody);
-      if (commentId) {
-        updateTicketState(ticketId, "assessed", { assessment_comment_id: commentId });
-      }
-    }
-  } catch (err) { console.error(`Failed to post/update assessment comment for #${issueNumber}:`, err); }
+  const commentBody = formatAssessmentComment(assessment);
+  const commentId = postOrUpdateComment(repo, issueNumber, commentBody, existingAssessmentCommentId);
+  if (commentId) {
+    updateTicketState(ticketId, "assessed", { assessment_comment_id: commentId });
+  }
 
   return "assessed";
 }
 
-/** Format assessment for the dashboard assessment_summary field (markdown). */
-export function formatAssessmentSummary(assessment: Assessment): string {
-  const parts: string[] = [];
-  if (assessment.complexity) {
-    parts.push(`**Complexity:** ${assessment.complexity}`);
+const VALID_ASSESSMENT_STATUSES = ["clear", "needs_clarification", "rejected"];
+
+/** Throw if assessment status is not one of the expected values. */
+export function validateAssessmentStatus(assessment: { status: string }): void {
+  if (!VALID_ASSESSMENT_STATUSES.includes(assessment.status)) {
+    throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
   }
-  parts.push(assessment.summary ?? "");
-  if (assessment.steps?.length) {
-    parts.push("### Steps\n\n" + assessment.steps.map((s) => `- ${s}`).join("\n"));
-  }
-  if (assessment.assumptions?.length) {
-    parts.push("### Assumptions\n\n" + assessment.assumptions.map((a) => `- ${a}`).join("\n"));
-  }
-  return parts.join("\n\n");
 }
 
-/** Format assessment as a GitHub markdown comment. */
-export function formatAssessmentComment(assessment: Assessment): string {
-  const header = assessment.complexity
-    ? `## Automation: Assessment\n\n**Complexity:** ${assessment.complexity}\n\n${assessment.summary ?? ""}`
-    : `## Automation: Assessment\n\n${assessment.summary ?? ""}`;
-  const sections: string[] = [header];
+/** Build the script arguments for assess-ticket.sh. */
+export function assessmentScriptArgs(issue: { number: number; title: string; body: string; comments: string[] }): string[] {
+  return [String(issue.number), issue.title, issue.body, JSON.stringify(issue.comments)];
+}
+
+/** Format the shared body sections: complexity, summary, steps, assumptions. */
+function formatAssessmentBody(assessment: Assessment): string[] {
+  const sections: string[] = [];
+  if (assessment.complexity) {
+    sections.push(`**Complexity:** ${assessment.complexity}`);
+  }
+  sections.push(assessment.summary ?? "");
   if (assessment.steps?.length) {
     sections.push("### Steps\n\n" + assessment.steps.map((s) => `- ${s}`).join("\n"));
   }
   if (assessment.assumptions?.length) {
     sections.push("### Assumptions\n\n" + assessment.assumptions.map((a) => `- ${a}`).join("\n"));
   }
-  return sections.join("\n\n");
+  return sections;
+}
+
+/** Format assessment for the dashboard assessment_summary field (markdown). */
+export function formatAssessmentSummary(assessment: Assessment): string {
+  return formatAssessmentBody(assessment).join("\n\n");
+}
+
+/** Format assessment as a GitHub markdown comment. */
+export function formatAssessmentComment(assessment: Assessment): string {
+  const sections = formatAssessmentBody(assessment);
+  return ["## Automation: Assessment", ...sections].join("\n\n");
 }

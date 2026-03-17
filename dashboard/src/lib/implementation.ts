@@ -1,5 +1,5 @@
 import { updateTicketState, addNotification } from "@/lib/db";
-import { postIssueComment } from "@/lib/github";
+import { safePostComment } from "@/lib/github";
 import { parseLastJson } from "@/lib/parse-json";
 
 export interface ProcessImplementationOpts {
@@ -29,9 +29,7 @@ export function processImplementationResult(opts: ProcessImplementationOpts): vo
     updateTicketState(ticketId, "implemented", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
     addNotification(ticketId, "implemented", `PR created for #${issueNumber}: ${impl.pr_url}`);
     if (repo) {
-      try {
-        postIssueComment(repo, issueNumber, `Automation: Implementation complete. PR is ready for review: ${impl.pr_url}`);
-      } catch (err) { console.error(`Failed to post implementation comment for #${issueNumber}:`, err); }
+      safePostComment(repo, issueNumber, `Automation: Implementation complete. PR is ready for review: ${impl.pr_url}`);
     }
   } else {
     updateTicketState(ticketId, "blocked", { questions: impl.error ?? "Unknown error" });

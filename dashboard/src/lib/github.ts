@@ -9,21 +9,29 @@ export interface GitHubIssue {
   projectItemId?: string;
 }
 
+interface ProjectItem {
+  id: string;
+  status: string;
+  content?: { number?: number };
+}
+
+/** Fetch all project items for a given project. */
+function fetchProjectItems(repo: string, projectNumber: number): ProjectItem[] {
+  const [owner] = repo.split("/");
+  const result = execSync(
+    `gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`,
+    { encoding: "utf-8", timeout: 30000 }
+  );
+  return JSON.parse(result).items ?? [];
+}
+
 export function fetchReadyTickets(
   repo: string,
   projectNumber: number,
   readyColumn: string
 ): GitHubIssue[] {
-  const [owner] = repo.split("/");
-
-  const result = execSync(
-    `gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`,
-    { encoding: "utf-8", timeout: 30000 }
-  );
-
-  const data = JSON.parse(result);
-  const items = (data.items ?? []).filter(
-    (item: { status: string }) => item.status === readyColumn
+  const items = fetchProjectItems(repo, projectNumber).filter(
+    (item) => item.status === readyColumn
   );
 
   const issues: GitHubIssue[] = [];
@@ -73,19 +81,8 @@ export function findProjectItemId(
   projectNumber: number,
   issueNumber: number
 ): string | null {
-  const [owner] = repo.split("/");
-
-  const result = execSync(
-    `gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`,
-    { encoding: "utf-8", timeout: 15000 }
-  );
-
-  const data = JSON.parse(result);
-  const items = data.items ?? [];
-  const item = items.find(
-    (i: { id: string; content?: { number?: number } }) =>
-      i.content?.number === issueNumber
-  );
+  const items = fetchProjectItems(repo, projectNumber);
+  const item = items.find((i) => i.content?.number === issueNumber);
   return item?.id ?? null;
 }
 
@@ -205,6 +202,44 @@ export function updateIssueComment(
     `gh api repos/${repo}/issues/comments/${commentId} -X PATCH --input -`,
     { encoding: "utf-8", timeout: 15000, input: JSON.stringify({ body }) }
   );
+}
+
+/** Post a comment, logging errors instead of throwing. Returns the comment ID or null. */
+export function safePostComment(repo: string, issueNumber: number, body: string): number | null {
+  try {
+    return postIssueComment(repo, issueNumber, body);
+  } catch (err) {
+    console.error(`Failed to post comment for #${issueNumber}:`, err);
+    return null;
+  }
+}
+
+/** Update a comment, logging errors instead of throwing. */
+export function safeUpdateComment(repo: string, commentId: number, body: string): void {
+  try {
+    updateIssueComment(repo, commentId, body);
+  } catch (err) {
+    console.error(`Failed to update comment ${commentId}:`, err);
+  }
+}
+
+/** Post or update a GitHub comment. Returns the new comment ID if a new comment was created. */
+export function postOrUpdateComment(
+  repo: string,
+  issueNumber: number,
+  body: string,
+  existingCommentId: number | null,
+): number | null {
+  if (existingCommentId) {
+    safeUpdateComment(repo, existingCommentId, body);
+    return null;
+  }
+  return safePostComment(repo, issueNumber, body);
+}
+
+/** Build a feedback comment body. */
+export function feedbackCommentBody(feedback: string): string {
+  return `## Automation: User Feedback\n\n${feedback.trim()}`;
 }
 
 export interface GitHubHealthResult {

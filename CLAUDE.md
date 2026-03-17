@@ -67,6 +67,18 @@ Destructive and final UI actions MUST show a `window.confirm()` dialog with a cl
 
 Never use `catch { /* best effort */ }` or similar patterns that silently swallow exceptions. All catch blocks MUST log the error with `console.error` so failures are visible in the dashboard logs. Silent catches hide bugs and make debugging impossible.
 
+## Code Quality: Avoid Duplication
+
+When adding new code, reuse existing helpers instead of duplicating logic. Key helpers to know about:
+
+- **Route helpers** (`lib/route-helpers.ts`): Use `parseTicketRequest(req)` for the standard id-validation + ticket-lookup boilerplate. Use `fetchIssueOrError(repo, issueNumber)` instead of wrapping `fetchIssue` in a try/catch that returns a NextResponse.
+- **GitHub comment helpers** (`lib/github.ts`): Use `safePostComment`, `safeUpdateComment`, and `postOrUpdateComment` instead of wrapping `postIssueComment`/`updateIssueComment` in try/catch blocks. Use `feedbackCommentBody()` to build the standard feedback comment body.
+- **Worktree cleanup** (`lib/runner.ts`): Use `cleanupWorktree()` instead of inlining `runScript("restart-ticket.sh", ...)` with a try/catch.
+- **Assessment helpers** (`lib/assessment.ts`): Use `assessmentScriptArgs(issue)` to build args for `assess-ticket.sh`. Use `validateAssessmentStatus(assessment)` instead of inlining the status check. `formatAssessmentSummary` and `formatAssessmentComment` share a common `formatAssessmentBody` builder — extend that if new sections are needed.
+- **Planning helpers** (`lib/planning.ts`): Use `formatScriptErrorDetail(result)` to format script stderr/stdout/exitCode into a readable error string.
+
+Before writing a new helper, check the `lib/` directory for existing utilities. When a pattern appears in two or more places, extract it into a shared helper.
+
 ## Database Schema Management (Drizzle ORM)
 
 The database schema is defined in `dashboard/src/lib/schema.ts` using Drizzle ORM. All queries in `dashboard/src/lib/db.ts` use Drizzle's type-safe query builder — never write raw SQL with `prepare()` or `exec()`.
