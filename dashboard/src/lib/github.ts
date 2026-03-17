@@ -16,61 +16,26 @@ export function fetchReadyTickets(
 ): GitHubIssue[] {
   const [owner] = repo.split("/");
 
-  // Use organization-level project query (works for org-owned projects)
-  const query = `
-    query($owner: String!, $projectNumber: Int!) {
-      organization(login: $owner) {
-        projectV2(number: $projectNumber) {
-          id
-          items(first: 100) {
-            nodes {
-              id
-              fieldValueByName(name: "Status") {
-                ... on ProjectV2ItemFieldSingleSelectValue {
-                  name
-                }
-              }
-              content {
-                ... on Issue {
-                  number
-                  title
-                  body
-                  comments(first: 50) {
-                    nodes {
-                      body
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
   const result = execSync(
-    `gh api graphql -f query='${query.replace(/'/g, "'\\''")}' -F owner='${owner}' -F projectNumber=${projectNumber}`,
+    `gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`,
     { encoding: "utf-8", timeout: 30000 }
   );
 
   const data = JSON.parse(result);
-  const items = data.data?.organization?.projectV2?.items?.nodes ?? [];
+  const items = (data.items ?? []).filter(
+    (item: { status: string }) => item.status === readyColumn
+  );
 
   const issues: GitHubIssue[] = [];
   for (const item of items) {
-    const status = item.fieldValueByName?.name;
-    const content = item.content;
-    if (status === readyColumn && content?.number) {
-      issues.push({
-        number: content.number,
-        title: content.title,
-        body: content.body ?? "",
-        comments: (content.comments?.nodes ?? []).map(
-          (c: { body: string }) => c.body
-        ),
-        projectItemId: item.id,
-      });
+    const issueNumber = item.content?.number;
+    if (!issueNumber) continue;
+    try {
+      const issue = fetchIssue(repo, issueNumber);
+      issue.projectItemId = item.id;
+      issues.push(issue);
+    } catch (err) {
+      console.error(`Failed to fetch issue #${issueNumber}:`, err);
     }
   }
 
@@ -110,33 +75,17 @@ export function findProjectItemId(
 ): string | null {
   const [owner] = repo.split("/");
 
-  const query = `
-    query($owner: String!, $projectNumber: Int!) {
-      organization(login: $owner) {
-        projectV2(number: $projectNumber) {
-          items(first: 100) {
-            nodes {
-              id
-              content {
-                ... on Issue {
-                  number
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
   const result = execSync(
-    `gh api graphql -f query='${query.replace(/'/g, "'\\''")}' -F owner='${owner}' -F projectNumber=${projectNumber}`,
+    `gh project item-list ${projectNumber} --owner ${owner} --format json --limit 100`,
     { encoding: "utf-8", timeout: 15000 }
   );
 
   const data = JSON.parse(result);
-  const items = data.data?.organization?.projectV2?.items?.nodes ?? [];
-  const item = items.find((i: { id: string; content?: { number?: number } }) => i.content?.number === issueNumber);
+  const items = data.items ?? [];
+  const item = items.find(
+    (i: { id: string; content?: { number?: number } }) =>
+      i.content?.number === issueNumber
+  );
   return item?.id ?? null;
 }
 
@@ -217,12 +166,16 @@ export function postIssueComment(
     );
     const parsed = JSON.parse(result);
     return parsed.id ?? null;
-  } catch {
-    // Fallback: post without capturing ID
-    execSync(
-      `gh issue comment ${issueNumber} --repo ${repo} --body-file -`,
-      { encoding: "utf-8", timeout: 15000, input: body }
-    );
+  } catch (err) {
+    console.error("REST comment post failed, falling back to CLI:", err);
+    try {
+      execSync(
+        `gh issue comment ${issueNumber} --repo ${repo} --body-file -`,
+        { encoding: "utf-8", timeout: 15000, input: body }
+      );
+    } catch (fallbackErr) {
+      console.error("CLI comment fallback also failed:", fallbackErr);
+    }
     return null;
   }
 }
@@ -237,7 +190,8 @@ export function getIssueCommentBody(
       { encoding: "utf-8", timeout: 15000 }
     );
     return JSON.parse(result).body ?? null;
-  } catch {
+  } catch (err) {
+    console.error("Failed to fetch comment body:", err);
     return null;
   }
 }
@@ -251,4 +205,47 @@ export function updateIssueComment(
     `gh api repos/${repo}/issues/comments/${commentId} -X PATCH --input -`,
     { encoding: "utf-8", timeout: 15000, input: JSON.stringify({ body }) }
   );
+}
+
+export interface GitHubHealthResult {
+  authenticated: boolean;
+  user: string | null;
+  repos: Record<string, { accessible: boolean; error?: string }>;
+}
+
+export function checkGitHubHealth(repos: string[]): GitHubHealthResult {
+  let authenticated = false;
+  let user: string | null = null;
+
+  try {
+    const authOutput = execSync("gh auth status 2>&1", {
+      encoding: "utf-8",
+      timeout: 10000,
+      shell: "/bin/bash",
+    });
+    authenticated = authOutput.includes("Logged in to");
+    const userMatch = authOutput.match(/Logged in to [^ ]+ account (\S+)/);
+    if (userMatch) {
+      user = userMatch[1];
+    }
+  } catch (err) {
+    console.error("GitHub auth check failed:", err);
+  }
+
+  const repoStatuses: Record<string, { accessible: boolean; error?: string }> = {};
+  for (const repo of repos) {
+    try {
+      execSync(`gh api repos/${repo}`, {
+        encoding: "utf-8",
+        timeout: 10000,
+      });
+      repoStatuses[repo] = { accessible: true };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`GitHub repo access check failed for ${repo}:`, err);
+      repoStatuses[repo] = { accessible: false, error: message };
+    }
+  }
+
+  return { authenticated, user, repos: repoStatuses };
 }

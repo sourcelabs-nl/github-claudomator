@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
+import { checkGitHubHealth } from "@/lib/github";
 
 export async function GET() {
   const config = getConfig();
@@ -8,5 +9,6 @@ export async function GET() {
     projectName: t.project_name ?? t.repo.split("/").pop() ?? t.repo,
     projectNumber: t.project_number,
   }));
-  return NextResponse.json({ targets });
+  const github = checkGitHubHealth(config.targets.map((t) => t.repo));
+  return NextResponse.json({ targets, github });
 }

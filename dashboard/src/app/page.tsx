@@ -917,6 +917,8 @@ export default function Home() {
   const [instructDialogTicket, setInstructDialogTicket] = useState<Ticket | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
   const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived"]));
+  const [githubHealth, setGithubHealth] = useState<{ authenticated: boolean; user: string | null; repos: Record<string, { accessible: boolean; error?: string }> } | null>(null);
+  const [githubBannerDismissed, setGithubBannerDismissed] = useState(false);
 
   // Hydrate hidden states from localStorage after mount to avoid SSR mismatch
   useEffect(() => {
@@ -971,6 +973,9 @@ export default function Home() {
         } else if (data.targets.length > 0) {
           setSelectedRepo(data.targets[0].repo);
         }
+      }
+      if (data?.github) {
+        setGithubHealth(data.github);
       }
     });
     fetchData();
@@ -1427,6 +1432,29 @@ export default function Home() {
           ]} />
         </div>
       </div>
+
+      {githubHealth && !githubBannerDismissed && (!githubHealth.authenticated || Object.values(githubHealth.repos).some(r => !r.accessible)) && (
+        <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+          <div className="space-y-1">
+            {!githubHealth.authenticated && (
+              <p>GitHub authentication failed. Run <code className="rounded bg-amber-100 px-1 dark:bg-amber-800">gh auth login</code> to fix.</p>
+            )}
+            {Object.entries(githubHealth.repos)
+              .filter(([, r]) => !r.accessible)
+              .map(([repo, r]) => (
+                <p key={repo}>Cannot access {repo}: {r.error}</p>
+              ))}
+          </div>
+          <button
+            onClick={() => setGithubBannerDismissed(true)}
+            className="ml-4 shrink-0 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-200"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
 
       <div className={`grid gap-8 ${selectedTicket ? "grid-cols-3" : "grid-cols-1"}`}>
         {/* Maximized ticket */}
