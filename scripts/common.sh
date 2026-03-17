@@ -83,12 +83,52 @@ ensure_worktree_openspec_skills() {
   done
 }
 
+# Resolve the default branch name from the remote HEAD.
+# Sets: DEFAULT_BRANCH
+resolve_default_branch() {
+  local repo_dir="${1:-$WORK_DIR}"
+  DEFAULT_BRANCH=$(git -C "$repo_dir" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+}
+
+# Ensure the target repo is cloned into WORK_DIR.
+# Requires: REPO, REPO_NAME, PROJECT_ROOT
+# Sets: WORK_DIR
+ensure_repo_cloned() {
+  WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
+  if [ ! -d "$WORK_DIR" ]; then
+    echo "Cloning target repo to $WORK_DIR..." >&2
+    mkdir -p "$PROJECT_ROOT/work"
+    gh repo clone "$REPO" "$WORK_DIR" 2>&1 >&2
+  fi
+}
+
+# Download images from text and build an IMAGE_PROMPT string.
+# Usage: build_image_prompt "$ALL_TEXT" "assessment|planning"
+# Sets: IMAGE_DIR, IMAGE_PROMPT
+build_image_prompt() {
+  local text="$1"
+  local purpose="${2:-assessment}"
+  IMAGE_DIR=$(echo "$text" | "$SCRIPT_DIR/download-images.sh") || true
+  IMAGE_PROMPT=""
+  if [ -n "$IMAGE_DIR" ]; then
+    local files
+    files=$(ls "$IMAGE_DIR"/ 2>/dev/null) || true
+    if [ -n "$files" ]; then
+      IMAGE_PROMPT="
+
+The issue contains screenshots. IMPORTANT: Use the Read tool to view each image file before making your ${purpose}:
+$(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
+"
+    fi
+  fi
+}
+
 # Rebase the current worktree onto the latest default branch from origin.
 # Must be called from inside the worktree (after cd "$WORKTREE_DIR").
 # Requires: WORK_DIR to be set (the bare/main clone).
 sync_with_main() {
-  local default_branch
-  default_branch=$(git -C "$WORK_DIR" symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+  resolve_default_branch "$WORK_DIR"
+  local default_branch="$DEFAULT_BRANCH"
   echo "Syncing worktree with origin/${default_branch}..." >&2
   git fetch origin --prune 2>&1 >&2
   git rebase "origin/${default_branch}" 2>&1 >&2

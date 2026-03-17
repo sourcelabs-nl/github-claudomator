@@ -15,12 +15,7 @@ PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 source "$SCRIPT_DIR/common.sh"
 
 resolve_repo_name
-WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
-
-if [ ! -d "$WORK_DIR" ]; then
-  mkdir -p "$PROJECT_ROOT/work"
-  gh repo clone "$REPO" "$WORK_DIR" 2>&1 >&2
-fi
+ensure_repo_cloned
 
 # Derive names
 derive_names
@@ -28,7 +23,7 @@ derive_names
 cd "$WORK_DIR"
 
 # Ensure main branch is up to date
-DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+resolve_default_branch
 git fetch origin --prune 2>&1 >&2
 
 # Clean up any pre-existing local worktree and branch
@@ -53,19 +48,7 @@ cd "$WORKTREE_DIR"
 sync_with_main
 
 # Download any screenshots from the issue body
-IMAGE_DIR=$(echo "$BODY" | "$SCRIPT_DIR/download-images.sh") || true
-
-IMAGE_PROMPT=""
-if [ -n "$IMAGE_DIR" ]; then
-  FILES=$(ls "$IMAGE_DIR"/ 2>/dev/null) || true
-  if [ -n "$FILES" ]; then
-    IMAGE_PROMPT="
-
-The issue contains screenshots. IMPORTANT: Use the Read tool to view each image file before planning:
-$(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
-"
-  fi
-fi
+build_image_prompt "$BODY" "planning"
 
 # Build assessment block if available
 ASSESSMENT_BLOCK=""

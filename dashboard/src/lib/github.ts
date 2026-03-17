@@ -1,4 +1,5 @@
 import { execSync } from "child_process";
+import { addNotification } from "@/lib/db";
 
 export interface GitHubIssue {
   number: number;
@@ -179,6 +180,29 @@ export function moveProjectItem(
     `gh project item-edit --project-id ${projectId} --id ${itemId} --field-id ${statusField.id} --single-select-option-id ${targetOption.id}`,
     { encoding: "utf-8", timeout: 15000 }
   );
+}
+
+export function moveToInProgress(
+  repo: string,
+  projectNumber: number,
+  issueNumber: number,
+  inProgressColumn: string,
+  ticketId: number,
+  currentState: string
+): void {
+  try {
+    const itemId = findProjectItemId(repo, projectNumber, issueNumber);
+    if (itemId) {
+      moveProjectItem(repo, projectNumber, itemId, inProgressColumn);
+      console.log(`Moved issue #${issueNumber} to "${inProgressColumn}"`);
+    } else {
+      console.error(`No project item found for issue #${issueNumber}`);
+      addNotification(ticketId, currentState, `Warning: no project item found for #${issueNumber}, could not move on project board`);
+    }
+  } catch (err) {
+    console.error(`Failed to move project item to "${inProgressColumn}":`, err);
+    addNotification(ticketId, currentState, `Warning: failed to move #${issueNumber} to "${inProgressColumn}" on project board`);
+  }
 }
 
 export function postIssueComment(

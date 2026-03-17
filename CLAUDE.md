@@ -42,6 +42,10 @@ Ensure sandboxing is enabled in the environment where headless scripts run:
 
 Without sandboxing, `--dangerously-skip-permissions` gives Claude unrestricted access to the filesystem and network, which is unsafe.
 
+### `SKIP_SANDBOX_CHECK` escape hatch
+
+`scripts/claude-stream.sh` enforces a sandbox check before running headless Claude. Setting `SKIP_SANDBOX_CHECK=1` bypasses this check and allows execution without sandbox verification. **Do not use this in production** — it exists only for local debugging. If the sandbox check fails, fix the sandbox configuration instead of bypassing it.
+
 ## MANDATORY: Destructive Actions Require User Consent
 
 Any destructive or non-reversible action MUST require explicit user consent before proceeding. This includes but is not limited to:

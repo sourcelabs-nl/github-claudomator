@@ -4,7 +4,7 @@ import { getTargetForRepo } from "@/lib/config";
 import { fetchIssue, postIssueComment, getIssueCommentBody, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
-import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
+import { processAssessmentResult } from "@/lib/assessment";
 
 export async function POST(req: NextRequest) {
   const { id, feedback } = await req.json();
@@ -70,47 +70,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Assessment failed" }, { status: 500 });
   }
 
-  if (assessment.status === "rejected") {
-    const reason = assessment.reason ?? "Bug report appears invalid";
-    const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
-    const rejectionSummary = `**Rejected:** ${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
-    updateTicketState(ticket.id, "assessed", { assessment_summary: rejectionSummary });
-    addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
-    return NextResponse.json({ state: "assessed" });
-  }
+  const state = processAssessmentResult({
+    assessment,
+    ticketId: ticket.id,
+    issueNumber: issue.number,
+    repo,
+    existingAssessmentCommentId: ticket.assessment_comment_id,
+    clarificationLabel: "Still Needs Clarification",
+    postRejectionComment: false,
+  });
 
-  if (assessment.status === "needs_clarification") {
-    const questionsText = assessment.questions.join("\n");
-    updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
-    addNotification(ticket.id, "needs_clarification", `Ticket #${ticket.issue_number} still needs clarification`);
-
-    try {
-      const commentBody = `## Automation: Still Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-      const commentId = postIssueComment(repo, issue.number, commentBody);
-      if (commentId) {
-        updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
-      }
-    } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
-
-    return NextResponse.json({ state: "needs_clarification" });
-  }
-
-  // Clear — mark as assessed
-  const summary = formatAssessmentSummary(assessment);
-  updateTicketState(ticket.id, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
-  addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
-
-  try {
-    const commentBody = formatAssessmentComment(assessment);
-    if (ticket.assessment_comment_id) {
-      updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
-    } else {
-      const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
-      if (commentId) {
-        updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
-      }
-    }
-  } catch (err) { console.error(`Failed to post/update assessment comment for #${ticket.issue_number}:`, err); }
-
-  return NextResponse.json({ state: "assessed" });
+  return NextResponse.json({ state });
 }

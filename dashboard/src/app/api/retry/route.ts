@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTicketById, updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
-import { fetchIssue, postIssueComment, updateIssueComment } from "@/lib/github";
+import { fetchIssue, updateIssueComment } from "@/lib/github";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
-import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
+import { processAssessmentResult } from "@/lib/assessment";
+import { processPlanResult } from "@/lib/planning";
+import { processImplementationResult } from "@/lib/implementation";
 
 function inferRetryStage(ticket: { pr_url: string | null; plan_summary: string | null; implementation_summary: string | null }): "assess" | "plan" | "implement" {
   if (ticket.pr_url || ticket.implementation_summary) return "implement";
@@ -67,61 +69,15 @@ async function retryAssess(
     return NextResponse.json({ error: "Assessment failed" }, { status: 500 });
   }
 
-  if (assessment.status === "rejected") {
-    const reason = assessment.reason ?? "Bug report appears invalid";
-    const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
-    const rejectionSummary = `**Rejected:** ${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
-    updateTicketState(ticket.id, "assessed", { assessment_summary: rejectionSummary });
-    addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
+  const state = processAssessmentResult({
+    assessment,
+    ticketId: ticket.id,
+    issueNumber: ticket.issue_number,
+    repo,
+    existingAssessmentCommentId: ticket.assessment_comment_id,
+  });
 
-    try {
-      const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
-      if (ticket.assessment_comment_id) {
-        updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
-      } else {
-        const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
-        if (commentId) {
-          updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
-        }
-      }
-    } catch (err) { console.error(`Failed to post rejection comment for #${ticket.issue_number}:`, err); }
-
-    return NextResponse.json({ state: "assessed" });
-  }
-
-  if (assessment.status === "needs_clarification") {
-    const questionsText = assessment.questions.join("\n");
-    updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
-    addNotification(ticket.id, "needs_clarification", `Ticket #${ticket.issue_number} needs clarification`);
-
-    try {
-      const commentBody = `## Automation: Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-      const commentId = postIssueComment(repo, issue.number, commentBody);
-      if (commentId) {
-        updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
-      }
-    } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
-
-    return NextResponse.json({ state: "needs_clarification" });
-  }
-
-  const summary = formatAssessmentSummary(assessment);
-  updateTicketState(ticket.id, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
-  addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
-
-  try {
-    const commentBody = formatAssessmentComment(assessment);
-    if (ticket.assessment_comment_id) {
-      updateIssueComment(repo, ticket.assessment_comment_id, commentBody);
-    } else {
-      const commentId = postIssueComment(repo, ticket.issue_number, commentBody);
-      if (commentId) {
-        updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
-      }
-    }
-  } catch (err) { console.error(`Failed to post/update assessment comment for #${ticket.issue_number}:`, err); }
-
-  return NextResponse.json({ state: "assessed" });
+  return NextResponse.json({ state });
 }
 
 async function retryPlan(
@@ -161,32 +117,18 @@ async function retryPlan(
     return NextResponse.json({ error: "Planning failed", detail: errorDetail }, { status: 500 });
   }
 
-  if (plan.status === "error") {
-    updateTicketState(ticket.id, "blocked", { questions: `Planning error: ${plan.error}` });
-    addNotification(ticket.id, "blocked", `Planning retry failed for #${ticket.issue_number}`);
-    return NextResponse.json({ error: plan.error }, { status: 500 });
+  const result = processPlanResult({
+    plan,
+    planResult,
+    ticketId: ticket.id,
+    issueNumber: issue.number,
+    repo,
+  });
+
+  if (result.error) {
+    return NextResponse.json({ error: result.error }, { status: 500 });
   }
-
-  if (plan.status === "has_doubts" || plan.status === "needs_clarification") {
-    const questionsText = (plan.doubts ?? plan.questions ?? []).join("\n");
-    updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
-    addNotification(ticket.id, "needs_clarification", `Planning raised doubts for #${ticket.issue_number}`);
-    try {
-      postIssueComment(repo, issue.number, `Automation: Planning paused — needs clarification\n\n${questionsText}`);
-    } catch (err) { console.error(`Failed to post doubts comment for #${ticket.issue_number}:`, err); }
-    return NextResponse.json({ state: "needs_clarification" });
-  }
-
-  const summary = plan.summary ?? "";
-  const prUrl = plan.pr_url ?? "";
-  updateTicketState(ticket.id, "plan_ready", { plan_summary: summary, pr_url: prUrl });
-  addNotification(ticket.id, "plan_ready", `Plan ready for #${ticket.issue_number}${prUrl ? ` — ${prUrl}` : ""}`);
-
-  try {
-    postIssueComment(repo, issue.number, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
-  } catch (err) { console.error(`Failed to post plan-ready comment for #${ticket.issue_number}:`, err); }
-
-  return NextResponse.json({ state: "plan_ready", pr_url: prUrl });
+  return NextResponse.json({ state: result.state, ...(result.pr_url ? { pr_url: result.pr_url } : {}) });
 }
 
 async function retryImplement(
@@ -208,22 +150,11 @@ async function retryImplement(
     ticket.title,
     ...(instructions ? [String(instructions)] : []),
   ], env, ticket.id).then((result) => {
-    let impl;
-    try {
-      impl = parseLastJson(result.stdout);
-    } catch {
-      updateTicketState(ticket.id, "blocked", { questions: `Implementation failed: ${result.stderr || result.stdout.slice(0, 2000)}` });
-      addNotification(ticket.id, "blocked", `Implementation retry failed for #${ticket.issue_number}`);
-      return;
-    }
-
-    if (impl.status === "success" && impl.pr_url) {
-      updateTicketState(ticket.id, "implemented", { pr_url: impl.pr_url, implementation_summary: impl.summary ?? "" });
-      addNotification(ticket.id, "implemented", `PR created for #${ticket.issue_number}: ${impl.pr_url}`);
-    } else {
-      updateTicketState(ticket.id, "blocked", { questions: impl.error ?? "Unknown error" });
-      addNotification(ticket.id, "blocked", `Implementation retry blocked for #${ticket.issue_number}`);
-    }
+    processImplementationResult({
+      result,
+      ticketId: ticket.id,
+      issueNumber: ticket.issue_number,
+    });
   });
 
   return NextResponse.json({ ok: true, message: "Implementation retry triggered" });

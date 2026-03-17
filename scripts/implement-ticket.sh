@@ -47,7 +47,7 @@ if [ "$NEEDS_RECREATE" = true ]; then
   else
     # Direct implementation — create fresh branch from default branch
     echo "Creating fresh worktree from default branch..." >&2
-    DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+    resolve_default_branch
     git worktree add "$WORKTREE_DIR" -b "$BRANCH_NAME" "origin/${DEFAULT_BRANCH}" 2>&1 >&2
   fi
 fi

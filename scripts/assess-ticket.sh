@@ -16,38 +16,19 @@ source "$SCRIPT_DIR/common.sh"
 
 # Determine repo name and cd into the cloned repo so Claude has codebase context
 resolve_repo_name
-
-WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
-if [ ! -d "$WORK_DIR" ]; then
-  echo "Cloning target repo to $WORK_DIR..." >&2
-  mkdir -p "$PROJECT_ROOT/work"
-  gh repo clone "$REPO" "$WORK_DIR" 2>&1 >&2
-fi
+ensure_repo_cloned
 
 cd "$WORK_DIR"
 echo "Updating repo before assessment..." >&2
 git fetch origin --prune 2>&1 >&2 || true
-DEFAULT_BRANCH=$(git symbolic-ref refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@' || echo "main")
+resolve_default_branch
 git checkout "$DEFAULT_BRANCH" 2>&1 >&2 || true
 git pull origin "$DEFAULT_BRANCH" 2>&1 >&2 || true
 echo "Running assessment from repo: $WORK_DIR" >&2
 
 # Download any screenshots from the issue body and comments
-ALL_TEXT="${BODY}
-${COMMENTS}"
-IMAGE_DIR=$(echo "$ALL_TEXT" | "$SCRIPT_DIR/download-images.sh") || true
-
-IMAGE_PROMPT=""
-if [ -n "$IMAGE_DIR" ]; then
-  FILES=$(ls "$IMAGE_DIR"/ 2>/dev/null) || true
-  if [ -n "$FILES" ]; then
-    IMAGE_PROMPT="
-
-The issue contains screenshots. IMPORTANT: Use the Read tool to view each image file before making your assessment:
-$(for f in "$IMAGE_DIR"/*; do echo "- $f"; done)
-"
-  fi
-fi
+build_image_prompt "${BODY}
+${COMMENTS}" "assessment"
 
 PROMPT="You are evaluating a GitHub issue. Your job has two phases:
 

@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
-import { fetchReadyTickets, postIssueComment, GitHubIssue } from "@/lib/github";
+import { fetchReadyTickets, GitHubIssue } from "@/lib/github";
 import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getDb } from "@/lib/db";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
-import { formatAssessmentSummary, formatAssessmentComment } from "@/lib/assessment";
+import { processAssessmentResult } from "@/lib/assessment";
 import fs from "fs";
 import path from "path";
 
@@ -97,7 +97,7 @@ async function assessSingleTicket(
     let assessment;
     try {
       assessment = parseLastJson(assessResult.stdout);
-      if (assessment.status !== "clear" && assessment.status !== "needs_clarification" && assessment.status !== "rejected" && assessment.status !== "assessed") {
+      if (assessment.status !== "clear" && assessment.status !== "needs_clarification" && assessment.status !== "rejected") {
         throw new Error(`Unexpected assessment status: ${JSON.stringify(assessment).slice(0, 200)}`);
       }
     } catch (err) {
@@ -107,45 +107,12 @@ async function assessSingleTicket(
       return;
     }
 
-    if (assessment.status === "rejected") {
-      const reason = assessment.reason ?? "Bug report appears invalid";
-      const evidence = (assessment.evidence ?? []).map((e: string) => `\`${e}\``).join(", ");
-      const rejectionSummary = `**Rejected:** ${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
-      updateTicketState(ticket.id, "assessed", { assessment_summary: rejectionSummary });
-      addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} rejected: ${reason.slice(0, 100)}`);
-
-      try {
-        const commentBody = `## Automation: Bug Report Rejected\n\n${reason}${evidence ? `\n\n**Evidence:** ${evidence}` : ""}`;
-        const commentId = postIssueComment(repo, issue.number, commentBody);
-        if (commentId) {
-          updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
-        }
-      } catch (err) { console.error(`Failed to post rejection comment for #${ticket.issue_number}:`, err); }
-    } else if (assessment.status === "needs_clarification") {
-      const questionsText = assessment.questions.join("\n");
-      updateTicketState(ticket.id, "needs_clarification", { questions: questionsText });
-      addNotification(ticket.id, "needs_clarification", `Ticket #${ticket.issue_number} needs clarification`);
-
-      try {
-        const commentBody = `## Automation: Needs Clarification\n\n${assessment.questions.map((q: string) => `- [ ] ${q}`).join("\n")}`;
-        const commentId = postIssueComment(repo, issue.number, commentBody);
-        if (commentId) {
-          updateTicketState(ticket.id, "needs_clarification", { clarification_comment_id: commentId });
-        }
-      } catch (err) { console.error(`Failed to post clarification comment for #${ticket.issue_number}:`, err); }
-    } else {
-      const summary = formatAssessmentSummary(assessment);
-      updateTicketState(ticket.id, "assessed", { assessment_summary: summary, complexity: assessment.complexity });
-      addNotification(ticket.id, "assessed", `Ticket #${ticket.issue_number} assessed and ready`);
-
-      try {
-        const commentBody = formatAssessmentComment(assessment);
-        const commentId = postIssueComment(repo, issue.number, commentBody);
-        if (commentId) {
-          updateTicketState(ticket.id, "assessed", { assessment_comment_id: commentId });
-        }
-      } catch (err) { console.error(`Failed to post assessment comment for #${ticket.issue_number}:`, err); }
-    }
+    processAssessmentResult({
+      assessment,
+      ticketId: ticket.id,
+      issueNumber: issue.number,
+      repo,
+    });
   } catch (err) {
     updateTicketState(ticket.id, "blocked", { questions: `Assessment error: ${String(err)}` });
     addNotification(ticket.id, "blocked", `Assessment error for #${ticket.issue_number}`);
