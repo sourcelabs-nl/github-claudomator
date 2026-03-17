@@ -79,6 +79,9 @@ ${ASSESSMENT}
 "
 fi
 
+# Ensure worktree has sandbox network config for npm/maven access
+ensure_worktree_sandbox_network
+
 # Run Claude Code headless with /opsx:ff
 PROMPT="IMPORTANT RULE: If ANYTHING in the ticket is unclear, ambiguous, missing acceptance criteria, missing technical context, or has insufficient detail to produce a confident plan — you MUST STOP IMMEDIATELY. Do NOT guess or make assumptions. Instead, output ONLY a JSON object (no markdown, no code fences) listing the specific questions that need answers:
 {\"status\": \"needs_clarification\", \"questions\": [\"Question 1\", \"Question 2\"]}

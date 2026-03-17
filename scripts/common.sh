@@ -23,6 +23,47 @@ derive_names() {
   WORKTREE_DIR="$PROJECT_ROOT/work/worktrees/${CHANGE_NAME}"
 }
 
+# Ensure the worktree's .claude/settings.json has sandbox network config
+# so the nested Claude process can reach npm/maven registries.
+# Must be called after WORKTREE_DIR is set.
+ensure_worktree_sandbox_network() {
+  local settings_file="$WORKTREE_DIR/.claude/settings.json"
+  local automation_settings="$PROJECT_ROOT/.claude/settings.local.json"
+
+  # Read allowed domains from the automation project settings
+  local domains
+  domains=$(jq -r '.sandbox.network.allowedDomains // empty' "$automation_settings" 2>/dev/null) || true
+  if [ -z "$domains" ]; then
+    return
+  fi
+
+  # Read allowed write paths from the automation project settings
+  local write_paths
+  write_paths=$(jq -r '.sandbox.filesystem.allowWrite // empty' "$automation_settings" 2>/dev/null) || true
+
+  mkdir -p "$WORKTREE_DIR/.claude"
+
+  if [ -f "$settings_file" ]; then
+    # Merge sandbox config into existing settings
+    local updated
+    updated=$(jq --argjson domains "$domains" --argjson paths "${write_paths:-[]}" '
+      .sandbox.enabled = true |
+      .sandbox.autoAllowBashIfSandboxed = true |
+      .sandbox.network.allowedDomains = $domains |
+      if $paths | length > 0 then .sandbox.filesystem.allowWrite = $paths else . end
+    ' "$settings_file") || true
+    if [ -n "$updated" ]; then
+      echo "$updated" > "$settings_file"
+    fi
+  else
+    # Create settings with sandbox config
+    jq -n --argjson domains "$domains" --argjson paths "${write_paths:-[]}" '
+      {sandbox: {enabled: true, autoAllowBashIfSandboxed: true, network: {allowedDomains: $domains}}} |
+      if $paths | length > 0 then .sandbox.filesystem.allowWrite = $paths else . end
+    ' > "$settings_file"
+  fi
+}
+
 # Rebase the current worktree onto the latest default branch from origin.
 # Must be called from inside the worktree (after cd "$WORKTREE_DIR").
 # Requires: WORK_DIR to be set (the bare/main clone).

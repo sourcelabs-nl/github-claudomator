@@ -25,6 +25,9 @@ fi
 
 cd "$WORKTREE_DIR"
 
+# Ensure worktree has sandbox network config for npm/maven access
+ensure_worktree_sandbox_network
+
 echo "Running Claude with user feedback in worktree: $(pwd)" >&2
 
 RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$FEEDBACK") || true
