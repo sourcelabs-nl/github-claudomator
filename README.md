@@ -70,7 +70,7 @@ Dashboard (Next.js)
         → streams progress to stderr (visible in dashboard logs)
         → returns final JSON result to stdout
       → script parses result and outputs JSON
-    → API route updates ticket state in SQLite
+    → API route updates ticket state via Drizzle ORM
   → Dashboard polls /api/tickets every 5s for updates
 ```
 
@@ -182,7 +182,7 @@ The pipeline uses a local SQLite database as its single source of state. It is a
 - **Streaming logs** — every line of stdout/stderr from pipeline scripts is stored per ticket, enabling the dashboard to show real-time logs and historical logs for archived tickets. JSON blocks in logs are automatically rendered as human-readable key-value text. Stage dividers and Claude run markers include timestamps for timing visibility
 - **Notifications** — a feed of pipeline events (assessment complete, PR created, errors) shown in the dashboard notification bell
 
-The database uses WAL mode for concurrent read/write access (the dashboard reads while scripts write logs). Migrations are handled inline — new columns are added on startup if they don't exist, so the schema evolves without manual migration steps.
+The database uses WAL mode for concurrent read/write access (the dashboard reads while scripts write logs). Schema is defined in `dashboard/src/lib/schema.ts` using Drizzle ORM, and migrations are managed by drizzle-kit. The baseline migration and any future migrations live in `dashboard/drizzle/`. Migrations are applied automatically on startup via Drizzle's `migrate()` function. All queries use Drizzle's type-safe query builder — types are inferred from the schema, not hand-written.
 
 ### Prompt engineering and quality controls
 
@@ -229,13 +229,18 @@ cd dashboard && npm install
 Edit `config.yaml`:
 
 ```yaml
-target:
-  repo: "owner/repo-name"
-  project_name: "My Project"      # optional, falls back to repo name
-  project_number: 4
-  columns:
-    ready: "Ready"
-    in_progress: "In progress"
+targets:
+  - repo: "owner/repo-name"
+    project_name: "My Project"      # optional, falls back to repo name
+    project_number: 4
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
+  - repo: "owner/another-repo"      # multiple targets supported
+    project_number: 7
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
 
 pipeline:
   max_concurrent_pipelines: 3
@@ -245,6 +250,8 @@ pipeline:
 dashboard:
   port: 3000
 ```
+
+The legacy `target:` (singular) format is still supported for backwards compatibility.
 
 ### 3. Configure GitHub CLI token
 
@@ -306,13 +313,18 @@ Stop with:
 ## Project Structure
 
 ```
-config.yaml              # Target repo, pipeline, and dashboard config
+config.yaml              # Target repos, pipeline, and dashboard config
 start.sh / stop.sh       # Dashboard lifecycle scripts
 automation.db            # SQLite database (auto-created)
 dashboard/               # Next.js dashboard — UI, API routes, and lib modules
+  src/lib/schema.ts      #   Drizzle ORM schema (source of truth for DB structure)
+  src/lib/db.ts          #   Database access layer (Drizzle query builder)
+  drizzle.config.ts      #   drizzle-kit configuration
+  drizzle/               #   Migration SQL files (managed by drizzle-kit)
 scripts/                 # Pipeline shell scripts (assess, plan, implement, etc.)
+  common.sh              #   Shared functions (worktree, sandbox, OpenSpec provisioning)
 openspec/                # OpenSpec artifacts and specs
-work/                    # Cloned target repo and worktrees (auto-created)
+work/                    # Cloned target repos and worktrees (auto-created)
 ```
 
 ## Usage

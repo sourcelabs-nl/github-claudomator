@@ -66,3 +66,18 @@ Destructive and final UI actions MUST show a `window.confirm()` dialog with a cl
 ## MANDATORY: No Silent Exception Swallowing
 
 Never use `catch { /* best effort */ }` or similar patterns that silently swallow exceptions. All catch blocks MUST log the error with `console.error` so failures are visible in the dashboard logs. Silent catches hide bugs and make debugging impossible.
+
+## Database Schema Management (Drizzle ORM)
+
+The database schema is defined in `dashboard/src/lib/schema.ts` using Drizzle ORM. All queries in `dashboard/src/lib/db.ts` use Drizzle's type-safe query builder — never write raw SQL with `prepare()` or `exec()`.
+
+To make schema changes:
+
+```bash
+# 1. Edit dashboard/src/lib/schema.ts
+# 2. Generate a migration:
+cd dashboard && npx drizzle-kit generate --name=description-of-change
+# 3. Restart the dashboard — migrations apply automatically on startup
+```
+
+Never modify migration files in `dashboard/drizzle/` after they have been applied to `automation.db`. Never delete `automation.db` — it contains production data.
