@@ -913,6 +913,7 @@ export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [targets, setTargets] = useState<{ repo: string; projectName: string; projectNumber: number }[]>([]);
   const [instanceId, setInstanceId] = useState<string | null>(null);
+  const [maxConcurrentPipelines, setMaxConcurrentPipelines] = useState<number | null>(null);
   const [selectedRepo, setSelectedRepo] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [selectedTicket, setSelectedTicket] = useState<Ticket | null>(null);
@@ -981,6 +982,7 @@ export default function Home() {
   useEffect(() => {
     fetch("/api/config").then(res => res.ok ? res.json() : null).then(data => {
       if (data?.instanceId) setInstanceId(data.instanceId);
+      if (data?.maxConcurrentPipelines) setMaxConcurrentPipelines(data.maxConcurrentPipelines);
       if (data?.targets) {
         setTargets(data.targets);
         // Restore selected repo from localStorage, or default to first target
@@ -1515,30 +1517,34 @@ export default function Home() {
     <main className="p-8 max-w-[1920px] mx-auto">
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-2xl font-bold">GitHub Claudomator{instanceId && <span className="ml-2 text-sm font-normal text-gray-400 dark:text-gray-500">({instanceId})</span>}</h1>
+          <h1 className="text-2xl font-bold">GitHub Claudomator</h1>
           <div className="flex items-center gap-3">
-            <p className="text-sm text-gray-400 dark:text-gray-500">From issue to PR while you sip coffee</p>
+            <p className="text-sm text-gray-400 dark:text-gray-500">
+              From issue to PR while you sip coffee
+            </p>
             {(() => {
               const activeStates = ["assessing", "planning", "implementing"];
               const nonTerminalStates = [...activeStates, "ready", "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked"];
               const runningTickets = tickets.filter((t) => t.pid != null && t.pid > 0);
               const idleTickets = tickets.filter((t) => (t.pid == null || t.pid === 0) && nonTerminalStates.includes(t.state));
-              if (runningTickets.length === 0 && idleTickets.length === 0) return null;
               return (
                 <Popover.Root>
                   <Popover.Trigger asChild>
-                    <button className="inline-flex items-center gap-2 px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer">
-                      {runningTickets.length > 0 && (
-                        <span className="inline-flex items-center gap-1 text-green-700 dark:text-green-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-                          {runningTickets.length} running
-                        </span>
+                    <button className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer">
+                      {instanceId && (
+                        <><span className="text-gray-500 dark:text-gray-400">{instanceId}</span><span className="text-gray-300 dark:text-gray-600 mx-1">·</span></>
                       )}
+                      <span className={runningTickets.length > 0 ? "text-green-700 dark:text-green-400" : "text-gray-500 dark:text-gray-400"}>
+                        {runningTickets.length > 0 && <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse mr-1 align-middle" />}
+                        {runningTickets.length}/{maxConcurrentPipelines ?? "?"} running
+                      </span>
                       {idleTickets.length > 0 && (
-                        <span className="inline-flex items-center gap-1 text-gray-500 dark:text-gray-400">
-                          <span className="w-1.5 h-1.5 rounded-full bg-gray-400 dark:bg-gray-500" />
-                          {idleTickets.length} idle
-                        </span>
+                        <>
+                          <span className="text-gray-300 dark:text-gray-600 mx-1">·</span>
+                          <span className="text-gray-500 dark:text-gray-400">
+                            {idleTickets.length} idle
+                          </span>
+                        </>
                       )}
                     </button>
                   </Popover.Trigger>
