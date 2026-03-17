@@ -120,6 +120,13 @@ interface MenuLink {
 
 type MenuItem = MenuAction | MenuLink;
 
+const Spinner = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
+  <svg className={`${className} animate-spin`} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+  </svg>
+);
+
 const menuIcons = {
   sync: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>,
   restart: <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-4 h-4 shrink-0"><path strokeLinecap="round" strokeLinejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>,
@@ -917,6 +924,7 @@ export default function Home() {
   const [instructDialogTicket, setInstructDialogTicket] = useState<Ticket | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
   const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived"]));
+  const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [githubHealth, setGithubHealth] = useState<{ authenticated: boolean; user: string | null; repos: Record<string, { accessible: boolean; error?: string }> } | null>(null);
   const [githubBannerDismissed, setGithubBannerDismissed] = useState(false);
 
@@ -936,6 +944,13 @@ export default function Home() {
     setDarkMode(isDark);
     document.documentElement.classList.toggle("dark", isDark);
   }, []);
+
+  // Auto-dismiss action error after 5s
+  useEffect(() => {
+    if (!actionError) return;
+    const t = setTimeout(() => setActionError(null), 5000);
+    return () => clearTimeout(t);
+  }, [actionError]);
 
   function toggleStateFilter(state: string) {
     setHiddenStates((prev) => {
@@ -992,9 +1007,18 @@ export default function Home() {
 
   async function handleScan() {
     setScanning(true);
-    await fetch("/api/scan", { method: "POST" });
-    await fetchData();
-    setScanning(false);
+    try {
+      const res = await fetch("/api/scan", { method: "POST" });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        console.error("Scan failed:", body?.error || res.status);
+      }
+    } catch (err) {
+      console.error("Scan network error:", err);
+    } finally {
+      await fetchData();
+      setScanning(false);
+    }
   }
 
   const isAction = (id: number, action: string) =>
@@ -1003,13 +1027,22 @@ export default function Home() {
 
   async function handleStart(id: number) {
     setActionInProgress({ id, action: "start" });
-    await fetch("/api/start", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Plan failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   function getTicketMenuItems(ticket: Ticket): MenuItem[] {
@@ -1084,7 +1117,7 @@ export default function Home() {
                   <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.158.69.158 1.006 0Z" />
                   </svg>
-                  {isAction(ticket.id, "start") ? "Planning..." : "Plan"}
+                  {isAction(ticket.id, "start") ? <><Spinner /> Planning...</> : "Plan"}
                 </button>
               )}
               {/* Implement button */}
@@ -1111,7 +1144,7 @@ export default function Home() {
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
             </svg>
-            {isAction(ticket.id, "reassess") ? "Submitting..." : "Answer Questions"}
+            {isAction(ticket.id, "reassess") ? <><Spinner /> Submitting...</> : "Answer Questions"}
           </button>
         )}
         {ticket.state === "plan_ready" && (
@@ -1158,7 +1191,7 @@ export default function Home() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.992 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182M20.015 4.356v4.992" />
               </svg>
               {isAction(ticket.id, "retry")
-                ? "Retrying..."
+                ? <><Spinner /> Retrying...</>
                 : (ticket.pr_url || ticket.implementation_summary) ? "Retry Implement" : ticket.plan_summary ? "Retry Plan" : "Retry Assess"}
             </button>
             {instructBtn}
@@ -1173,7 +1206,7 @@ export default function Home() {
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5.25 7.5A2.25 2.25 0 0 1 7.5 5.25h9a2.25 2.25 0 0 1 2.25 2.25v9a2.25 2.25 0 0 1-2.25 2.25h-9a2.25 2.25 0 0 1-2.25-2.25v-9Z" />
             </svg>
-            {isAction(ticket.id, "interrupt") ? "Interrupting..." : "Interrupt"}
+            {isAction(ticket.id, "interrupt") ? <><Spinner /> Interrupting...</> : "Interrupt"}
           </button>
         )}
         {ticket.state === "implemented" && (
@@ -1201,7 +1234,7 @@ export default function Home() {
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className={icon}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5m8.25 3v6.75m0 0-3-3m3 3 3-3M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
               </svg>
-              {isAction(ticket.id, "archive") ? "Archiving..." : "Archive"}
+              {isAction(ticket.id, "archive") ? <><Spinner /> Archiving...</> : "Archive"}
             </button>
           </>
         )}
@@ -1224,13 +1257,22 @@ export default function Home() {
   async function handleApprove(id: number, instructions?: string) {
     setActionInProgress({ id, action: "approve" });
     setImplementDialogTicket(null);
-    await fetch("/api/approve", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, instructions: instructions || undefined }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, instructions: instructions || undefined }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Implement failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleInstruct(ticket: Ticket, instructions: string) {
@@ -1245,83 +1287,146 @@ export default function Home() {
   async function handleReassess(id: number, feedback?: string) {
     setActionInProgress({ id, action: "reassess" });
     setFeedbackDialogTicket(null);
-    await fetch("/api/reassess", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, feedback: feedback?.trim() || undefined }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/reassess", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, feedback: feedback?.trim() || undefined }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Reassess failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleRetry(id: number, instructions?: string) {
     setActionInProgress({ id, action: "retry" });
     setImplementDialogTicket(null);
-    await fetch("/api/retry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, instructions: instructions || undefined }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, instructions: instructions || undefined }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Retry failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleRestart(id: number) {
     if (!confirm("Close the PR, delete the branch, and re-assess from scratch. Continue?")) return;
     setActionInProgress({ id, action: "restart" });
-    await fetch("/api/restart", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/restart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Restart failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleInterrupt(id: number) {
     setActionInProgress({ id, action: "interrupt" });
-    await fetch("/api/interrupt", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/interrupt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Interrupt failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleArchive(id: number) {
     if (!confirm("Mark this ticket as completed. Continue?")) return;
     setActionInProgress({ id, action: "archive" });
-    await fetch("/api/archive", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/archive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Archive failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleDismiss(id: number) {
     if (!confirm("Clean up the worktree and stop tracking this ticket. Continue?")) return;
     setActionInProgress({ id, action: "dismiss" });
-    await fetch("/api/dismiss", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/dismiss", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Dismiss failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   async function handleSync(id: number) {
     setActionInProgress({ id, action: "sync" });
-    await fetch("/api/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    await fetchData();
-    setActionInProgress(null);
+    try {
+      const res = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        setActionError({ id, message: body?.error || `Sync failed (${res.status})` });
+      }
+    } catch {
+      setActionError({ id, message: "Network error — server may be down" });
+    } finally {
+      await fetchData();
+      setActionInProgress(null);
+    }
   }
 
   return (
@@ -1477,6 +1582,7 @@ export default function Home() {
                   <span className="font-medium text-lg hover:text-blue-500 dark:hover:text-blue-400 transition-colors">{ticket.title}</span>
                 </div>
                 <div className="flex items-center gap-2">
+                  {isAnyAction(ticket.id) && !isActiveState(ticket.state, ticket.pid) && <Spinner className="w-3 h-3 text-gray-400" />}
                   <span
                     className={`px-2 py-1 rounded text-xs font-medium text-white ${
                       STATE_BADGES[ticket.state]?.color ?? "bg-gray-600"
@@ -1509,6 +1615,14 @@ export default function Home() {
                       </span>
                     ) : null;
                   })()}
+                </div>
+              )}
+
+              {/* Error toast */}
+              {actionError?.id === ticket.id && (
+                <div className="px-2 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs rounded flex items-center justify-between">
+                  <span>{actionError.message}</span>
+                  <button onClick={() => setActionError(null)} className="ml-2 font-bold">&times;</button>
                 </div>
               )}
 
@@ -1631,6 +1745,7 @@ export default function Home() {
                       <span className="font-medium">{ticket.title}</span>
                     </div>
                     <div className="flex items-center gap-2">
+                      {isAnyAction(ticket.id) && !isActiveState(ticket.state, ticket.pid) && <Spinner className="w-3 h-3 text-gray-400" />}
                       <span
                         className={`px-2 py-1 rounded text-xs font-medium text-white ${
                           STATE_BADGES[ticket.state]?.color ?? "bg-gray-600"
@@ -1663,6 +1778,14 @@ export default function Home() {
                           </span>
                         ) : null;
                       })()}
+                    </div>
+                  )}
+
+                  {/* Error toast */}
+                  {actionError?.id === ticket.id && (
+                    <div className="mt-1 px-2 py-1 bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs rounded flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
+                      <span>{actionError.message}</span>
+                      <button onClick={() => setActionError(null)} className="ml-2 font-bold">&times;</button>
                     </div>
                   )}
 
