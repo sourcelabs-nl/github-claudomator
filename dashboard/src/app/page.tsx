@@ -937,7 +937,7 @@ export default function Home() {
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [githubHealth, setGithubHealth] = useState<{ authenticated: boolean; user: string | null; repos: Record<string, { accessible: boolean; error?: string }> } | null>(null);
   const [githubBannerDismissed, setGithubBannerDismissed] = useState(false);
-  const [isolationHealth, setIsolationHealth] = useState<{ mode: string; healthy: boolean; warning?: string } | null>(null);
+  const [isolationHealth, setIsolationHealth] = useState<{ mode: string; healthy: boolean; warning?: string; helpUrl?: string } | null>(null);
   const [isolationBannerDismissed, setIsolationBannerDismissed] = useState(false);
 
   // Hydrate hidden states from localStorage after mount to avoid SSR mismatch
@@ -1667,7 +1667,7 @@ export default function Home() {
       {isolationHealth && !isolationBannerDismissed && !isolationHealth.healthy && (
         <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
           <div className="space-y-1">
-            <p>Isolation mode: <code className="rounded bg-amber-100 px-1 dark:bg-amber-800">{isolationHealth.mode}</code> — {isolationHealth.warning}</p>
+            <p>Isolation mode: <code className="rounded bg-amber-100 px-1 dark:bg-amber-800">{isolationHealth.mode}</code> — {isolationHealth.warning}{isolationHealth.helpUrl && (<> — <a href={isolationHealth.helpUrl} target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-900 dark:hover:text-amber-100">Setup guide</a></>)}</p>
           </div>
           <button
             onClick={() => setIsolationBannerDismissed(true)}

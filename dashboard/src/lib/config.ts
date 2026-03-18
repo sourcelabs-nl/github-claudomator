@@ -107,6 +107,7 @@ export interface IsolationHealth {
   mode: IsolationMode;
   healthy: boolean;
   warning?: string;
+  helpUrl?: string;
 }
 
 export function checkIsolationHealth(): IsolationHealth {
@@ -125,7 +126,7 @@ export function checkIsolationHealth(): IsolationHealth {
       } catch (err) {
         console.error("Failed to read sandbox settings:", err);
       }
-      return { mode: "sandbox", healthy: false, warning: "Sandbox not enabled in ~/.claude/settings.json" };
+      return { mode: "sandbox", healthy: false, warning: "Sandbox not enabled in ~/.claude/settings.json", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator#isolation" };
     }
     case "docker": {
       try {
@@ -133,11 +134,11 @@ export function checkIsolationHealth(): IsolationHealth {
         return { mode: "docker", healthy: true };
       } catch (err) {
         console.error("Docker health check failed:", err);
-        return { mode: "docker", healthy: false, warning: "Docker is not running" };
+        return { mode: "docker", healthy: false, warning: "Docker is not running", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator#isolation" };
       }
     }
     case "none":
-      return { mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access" };
+      return { mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator#isolation" };
   }
 }
 
