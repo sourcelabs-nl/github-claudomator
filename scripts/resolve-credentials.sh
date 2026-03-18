@@ -32,7 +32,7 @@ else
     fi
     echo "$CREDS" > "$DOCKER_CREDS_FILE"
     chmod 600 "$DOCKER_CREDS_FILE"
-    DOCKER_ARGS+=(-v "$DOCKER_CREDS_FILE:/root/.claude/.credentials.json:ro")
+    DOCKER_ARGS+=(-v "$DOCKER_CREDS_FILE:/home/claude/.claude/.credentials.json:ro")
   else
     echo "WARNING: No ANTHROPIC_API_KEY or OAuth credentials found — Docker Claude may fail to authenticate" >&2
   fi

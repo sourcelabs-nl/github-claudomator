@@ -117,7 +117,7 @@ export function getConfig(): AppConfig {
           image: String(parsed.isolation?.docker?.image ?? "automation-claude:latest"),
           cache_mounts: Array.isArray(parsed.isolation?.docker?.cache_mounts)
             ? parsed.isolation.docker.cache_mounts.map(String)
-            : ["~/.m2:/root/.m2", "~/.npm:/root/.npm"],
+            : ["~/.m2:/home/claude/.m2", "~/.npm:/home/claude/.npm"],
         },
       },
       dashboard: {

@@ -24,20 +24,20 @@ if [ -n "${DOCKER_CONTAINER_NAME:-}" ]; then
 
   if [ "$CONTAINER_RUNNING" = "true" ]; then
     # Container already running — exec into it
-    docker exec -w /workspace "$DOCKER_CONTAINER_NAME" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
+    docker exec -u claude -w /workspace "$DOCKER_CONTAINER_NAME" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
   else
     # Remove stopped container if it exists
     docker rm -f "$DOCKER_CONTAINER_NAME" 2>/dev/null || true
 
     # Build docker run args for persistent container
-    DOCKER_ARGS=(docker run -d --name "$DOCKER_CONTAINER_NAME" -w /workspace -v "$PWD:/workspace")
+    DOCKER_ARGS=(docker run -d --user claude --name "$DOCKER_CONTAINER_NAME" -w /workspace -v "$PWD:/workspace")
 
     # Add credential mounts (DOCKER_ARGS was just initialized, so resolve-credentials.sh
     # already set DOCKER_CREDS_FILE — re-add the mount args)
     if [ -n "${ANTHROPIC_API_KEY:-}" ]; then
       DOCKER_ARGS+=(-e ANTHROPIC_API_KEY)
     elif [ -n "${DOCKER_CREDS_FILE:-}" ]; then
-      DOCKER_ARGS+=(-v "$DOCKER_CREDS_FILE:/root/.claude/.credentials.json:ro")
+      DOCKER_ARGS+=(-v "$DOCKER_CREDS_FILE:/home/claude/.claude/.credentials.json:ro")
     fi
 
     # Add cache mounts
@@ -55,11 +55,11 @@ if [ -n "${DOCKER_CONTAINER_NAME:-}" ]; then
     "${DOCKER_ARGS[@]}" sleep infinity >/dev/null
 
     # Exec the claude command
-    docker exec -w /workspace "$DOCKER_CONTAINER_NAME" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
+    docker exec -u claude -w /workspace "$DOCKER_CONTAINER_NAME" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
   fi
 else
   # --- Ephemeral container mode (assessment) ---
-  DOCKER_ARGS=(docker run --rm -w /workspace -v "$PWD:/workspace")
+  DOCKER_ARGS=(docker run --rm --user claude -w /workspace -v "$PWD:/workspace")
 
   # Resolve credentials (API key or OAuth)
   source "$SCRIPT_DIR_DOCKER/resolve-credentials.sh"

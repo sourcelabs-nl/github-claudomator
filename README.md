@@ -358,11 +358,11 @@ isolation:
   docker:
     image: "automation-claude:latest"
     cache_mounts:
-      - "~/.m2:/root/.m2"
-      - "~/.npm:/root/.npm"
+      - "~/.m2:/home/claude/.m2"
+      - "~/.npm:/home/claude/.npm"
 ```
 
-The container gets the worktree bind-mounted and credentials passed through automatically. If `ANTHROPIC_API_KEY` is set, it's forwarded as an env var. Otherwise, OAuth credentials (Claude Max subscription) are extracted from the macOS Keychain or `~/.claude/.credentials.json` and mounted into the container. Tools (Node.js, Java, Maven) are pre-installed on PATH — no sandbox PATH hacks needed.
+The container gets the worktree bind-mounted and credentials passed through automatically. If `ANTHROPIC_API_KEY` is set, it's forwarded as an env var. Otherwise, OAuth credentials (Claude Max subscription) are extracted from the macOS Keychain or `~/.claude/.credentials.json` and mounted into the container. The container runs as a non-root `claude` user (required because the Claude CLI refuses `--dangerously-skip-permissions` as root). Tools (Node.js, Java, Maven) are pre-installed on PATH — no sandbox PATH hacks needed.
 
 Docker containers are **reused across pipeline steps** for the same ticket. The first worktree step (planning) creates a persistent named container, and subsequent steps (implementation, verification, archive) exec into it. This preserves in-container state (installed dependencies, tool caches) between steps. Containers are automatically cleaned up on dismiss, restart, or archive, and orphaned containers are removed on dashboard startup.
 

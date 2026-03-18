@@ -49,8 +49,8 @@ ensure_worktree_hooks() {
     hook_host="host.docker.internal"
   fi
 
-  local hooks_json
-  hooks_json=$(jq -n --arg host "$hook_host" '{
+  local merge_json
+  merge_json=$(jq -n --arg host "$hook_host" '{
     hooks: {
       PostToolUse: [{
         hooks: [{
@@ -62,17 +62,22 @@ ensure_worktree_hooks() {
     }
   }')
 
+  # In Docker isolation mode, disable sandbox — Docker itself is the isolation
+  if [ "${ISOLATION_MODE:-}" = "docker" ]; then
+    merge_json=$(echo "$merge_json" | jq '. + {sandbox: {enabled: false}}')
+  fi
+
   mkdir -p "$WORKTREE_DIR/.claude"
 
   if [ -f "$settings_file" ]; then
-    # Merge hooks into existing settings
+    # Merge into existing settings (overrides sandbox if present)
     local updated
-    updated=$(jq --argjson hooks "$hooks_json" '. * $hooks' "$settings_file") || true
+    updated=$(jq --argjson overrides "$merge_json" '. * $overrides' "$settings_file") || true
     if [ -n "$updated" ]; then
       echo "$updated" > "$settings_file"
     fi
   else
-    echo "$hooks_json" > "$settings_file"
+    echo "$merge_json" > "$settings_file"
   fi
 }
 

@@ -152,6 +152,11 @@ Pipeline scripts that run Claude in a worktree SHALL provision a PostToolUse HTT
 - **WHEN** the worktree already has a `.claude/settings.json` (e.g. from OpenSpec skill provisioning)
 - **THEN** the hooks are merged into the existing file rather than overwriting it
 
+#### Scenario: Sandbox disabled in Docker isolation mode
+- **WHEN** `ISOLATION_MODE` is `docker`
+- **THEN** `ensure_worktree_hooks()` SHALL override `sandbox.enabled` to `false` in the worktree's `.claude/settings.json`
+- **AND** Claude Code SHALL not attempt OS-level sandboxing inside the container (Docker itself provides isolation)
+
 ### Requirement: Robust JSON parsing of script output
 The dashboard API routes SHALL extract the last JSON object from script stdout, since git and gh CLI output may precede the final JSON result from `jq`. The parsing uses `lastIndexOf("\n{")` to find the last JSON block rather than parsing all of stdout.
 

@@ -9,8 +9,8 @@ isolation:
   docker:
     image: "automation-claude:latest"
     cache_mounts:
-      - "~/.m2:/root/.m2"
-      - "~/.npm:/root/.npm"
+      - "~/.m2:/home/claude/.m2"
+      - "~/.npm:/home/claude/.npm"
     remote:
       host: "ssh://user@build-server"
       worktree_path: "/tmp/automation-worktrees"

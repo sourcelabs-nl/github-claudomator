@@ -28,7 +28,7 @@ When Docker mode is active, `claude-stream.sh` SHALL execute `claude -p` inside 
 - **THEN** the current directory is bind-mounted to `/workspace` inside the container and set as the working directory
 
 #### Scenario: Cache mounts applied
-- **WHEN** `isolation.docker.cache_mounts` contains entries like `~/.m2:/root/.m2`
+- **WHEN** `isolation.docker.cache_mounts` contains entries like `~/.m2:/home/claude/.m2`
 - **THEN** each entry is passed as a `-v` flag to the Docker container
 
 #### Scenario: API key passed through
@@ -37,7 +37,7 @@ When Docker mode is active, `claude-stream.sh` SHALL execute `claude -p` inside 
 
 #### Scenario: OAuth credentials passed through
 - **WHEN** `claude-stream.sh` runs in Docker mode and no `ANTHROPIC_API_KEY` is set
-- **THEN** OAuth credentials SHALL be extracted from macOS Keychain or `~/.claude/.credentials.json` and mounted into the container at `/root/.claude/.credentials.json`
+- **THEN** OAuth credentials SHALL be extracted from macOS Keychain or `~/.claude/.credentials.json` and mounted into the container at `/home/claude/.claude/.credentials.json`
 
 #### Scenario: Streaming output works through Docker
 - **WHEN** Claude produces streaming JSON output inside the container
@@ -52,7 +52,17 @@ When Docker mode is active, `claude-stream.sh` SHALL execute `claude -p` inside 
 - **THEN** `docker run --rm` SHALL be used (existing behavior)
 
 ### Requirement: Docker image specification
-The project SHALL include a `Dockerfile.claude` that builds a container image with Claude Code CLI and common build tools (Node.js, Java, Maven). The image name SHALL be configurable via `isolation.docker.image` in `config.yaml`.
+The project SHALL include a `Dockerfile.claude` that builds a container image with Claude Code CLI and common build tools (Node.js, Java, Maven). The image SHALL include a non-root `claude` user because the Claude CLI refuses `--dangerously-skip-permissions` when running as root. All `docker run` and `docker exec` commands SHALL use `--user claude`. The image name SHALL be configurable via `isolation.docker.image` in `config.yaml`.
+
+#### Scenario: Non-root user required
+- **WHEN** the isolation container runs
+- **THEN** the Claude CLI process SHALL run as the `claude` user (not root)
+- **AND** credentials are mounted at `/home/claude/.claude/` and caches at `/home/claude/.m2/`, `/home/claude/.npm/`
+
+#### Scenario: Sandbox disabled inside container
+- **WHEN** the isolation container image is built
+- **THEN** `/home/claude/.claude/settings.json` SHALL contain `{"sandbox":{"enabled":false}}`
+- **AND** the Claude CLI SHALL not attempt to use bubblewrap or other OS-level sandboxing inside the container
 
 #### Scenario: Default image name
 - **WHEN** `isolation.docker.image` is not specified
@@ -98,8 +108,8 @@ isolation:
   docker:
     image: "automation-claude:latest"
     cache_mounts:
-      - "~/.m2:/root/.m2"
-      - "~/.npm:/root/.npm"
+      - "~/.m2:/home/claude/.m2"
+      - "~/.npm:/home/claude/.npm"
 ```
 
 #### Scenario: ISOLATION_MODE env var overrides config
@@ -132,10 +142,10 @@ The `docker-compose.yml` SHALL mount the host's build tool cache directories int
 
 #### Scenario: Maven cache shared between host and container
 - **WHEN** the container runs via `docker compose up`
-- **THEN** `~/.m2` on the host is mounted at `/root/.m2` in the container
+- **THEN** `~/.m2` on the host is mounted at `/home/claude/.m2` in the container
 - **AND** Maven builds inside the container reuse cached dependencies from the host
 
 #### Scenario: npm cache shared between host and container
 - **WHEN** the container runs via `docker compose up`
-- **THEN** `~/.npm` on the host is mounted at `/root/.npm` in the container
+- **THEN** `~/.npm` on the host is mounted at `/home/claude/.npm` in the container
 - **AND** npm installs inside the container reuse cached packages from the host

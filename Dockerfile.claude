@@ -12,4 +12,12 @@ RUN echo "deb http://deb.debian.org/debian trixie main" > /etc/apt/sources.list.
 # Install Claude Code CLI
 RUN npm install -g @anthropic-ai/claude-code
 
+# Create non-root user (Claude CLI refuses --dangerously-skip-permissions as root)
+RUN useradd -m -s /bin/bash claude
+
+# Disable sandbox inside container — Docker itself provides isolation
+RUN mkdir -p /home/claude/.claude && \
+    echo '{"sandbox":{"enabled":false}}' > /home/claude/.claude/settings.json && \
+    chown -R claude:claude /home/claude/.claude
+
 WORKDIR /workspace

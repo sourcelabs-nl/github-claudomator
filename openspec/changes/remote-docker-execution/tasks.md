@@ -14,7 +14,7 @@
 ## 3. Remote Credential Handling
 
 - [ ] 3.1 Extend `scripts/resolve-credentials.sh` to support writing credentials to remote host via `ssh $HOST "cat > $TMPFILE"` when `DOCKER_REMOTE_HOST` is set
-- [ ] 3.2 Set `DOCKER_CREDS_FILE` to the remote path so `docker-exec.sh` can mount it with `-v $REMOTE_CREDS:/root/.claude/.credentials.json:ro`
+- [ ] 3.2 Set `DOCKER_CREDS_FILE` to the remote path so `docker-exec.sh` can mount it with `-v $REMOTE_CREDS:/home/claude/.claude/.credentials.json:ro`
 
 ## 4. Hook Handling
 

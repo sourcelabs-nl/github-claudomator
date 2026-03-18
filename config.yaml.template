@@ -25,8 +25,8 @@ isolation:
   # docker:
   #   image: "automation-claude:latest"
   #   cache_mounts:
-  #     - "~/.m2:/root/.m2"
-  #     - "~/.npm:/root/.npm"
+  #     - "~/.m2:/home/claude/.m2"
+  #     - "~/.npm:/home/claude/.npm"
 
 # git:                    # optional: override git identity for commits (default: extracted from host)
 #   user_name: "Claudomator"
