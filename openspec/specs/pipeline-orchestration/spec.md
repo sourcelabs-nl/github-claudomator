@@ -50,7 +50,7 @@ Each ticket SHALL get its own git worktree at `work/worktrees/<change-name>/` fo
 - **THEN** each runs in its own worktree without interfering with the other
 
 ### Requirement: Configurable isolation with --dangerously-skip-permissions
-All `claude -p` invocations SHOULD have isolation enabled (sandbox, Docker, or equivalent). The `--dangerously-skip-permissions` flag bypasses tool-level permission prompts, while isolation provides OS-level filesystem and network restrictions. Isolation mode is configured via `config.yaml` under `isolation.mode`: `sandbox` (default), `docker`, or `none`.
+All `claude -p` invocations SHOULD have isolation enabled (sandbox, Docker, or equivalent). The `--dangerously-skip-permissions` flag bypasses tool-level permission prompts, while isolation provides OS-level filesystem and network restrictions. Isolation mode is configured via `config.yaml` under `isolation.mode`. When set to `none`, the pipeline SHALL still function but the dashboard SHALL display a warning.
 
 #### Scenario: Sandbox mode enabled
 - **WHEN** `isolation.mode` is `sandbox`
@@ -194,8 +194,12 @@ The `claude-stream.sh` wrapper SHALL prepend a sandbox bypass prohibition instru
 - **WHEN** any pipeline script calls `claude-stream.sh` with `isolation.mode` set to `sandbox`
 - **THEN** the prompt is prefixed with an instruction telling Claude to never disable or bypass the sandbox
 
-#### Scenario: Sandbox hint omitted in other modes
-- **WHEN** any pipeline script calls `claude-stream.sh` with `isolation.mode` set to `docker` or `none`
+#### Scenario: Sandbox hint omitted in docker mode
+- **WHEN** any pipeline script calls `claude-stream.sh` with `isolation.mode` set to `docker`
+- **THEN** no sandbox prohibition is prepended to the prompt
+
+#### Scenario: Sandbox hint omitted in none mode
+- **WHEN** any pipeline script calls `claude-stream.sh` with `isolation.mode` set to `none`
 - **THEN** no sandbox prohibition is prepended to the prompt
 
 ### Requirement: PATH resolution for sandboxed environments
@@ -204,6 +208,14 @@ The `claude-stream.sh` wrapper SHALL detect the host paths for `node`, `mvn`, an
 #### Scenario: PATH hint in sandbox mode
 - **WHEN** `isolation.mode` is `sandbox` and `node` is available on the host PATH
 - **THEN** its directory is included in the PATH export instruction in the prompt
+
+#### Scenario: PATH hint omitted in docker mode
+- **WHEN** `isolation.mode` is `docker`
+- **THEN** no PATH export instruction is prepended to the prompt
+
+#### Scenario: PATH hint omitted in none mode
+- **WHEN** `isolation.mode` is `none`
+- **THEN** no PATH export instruction is prepended to the prompt
 
 ### Requirement: FIFO-based streaming with cleanup
 The `claude-stream.sh` wrapper SHALL use a named pipe (FIFO) to stream Claude's output and track the Claude process PID. It SHALL trap SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket.
