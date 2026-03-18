@@ -54,7 +54,7 @@ At any point a ticket can move to `needs_clarification` (with questions posted a
 | **Maximize** (icon button) | Expand a ticket card to full-screen with auto-opened log panel |
 | **Filter** (popover) | Show/hide tickets by status; persisted to localStorage; dismissed/archived hidden by default |
 
-## Architecture: Headless Claude Code with Sandbox
+## Architecture: Headless Claude Code with Isolation
 
 The pipeline runs Claude Code in **headless mode** — no interactive terminal, no permission prompts. This is how each stage works under the hood:
 
@@ -66,7 +66,7 @@ Dashboard (Next.js)
     → runner.ts spawns bash script (e.g. assess-ticket.sh)
       → script calls claude-stream.sh with a prompt
         → claude -p "<prompt>" --output-format stream-json --verbose --dangerously-skip-permissions
-          → Claude Code runs autonomously inside the sandbox
+          → Claude Code runs autonomously (with configured isolation)
         → streams progress to stderr (visible in dashboard logs)
         → returns final JSON result to stdout
       → script parses result and outputs JSON
@@ -78,29 +78,45 @@ Dashboard (Next.js)
 
 This flag is **required** for headless (non-interactive) Claude Code. Without it, `claude -p` would hang waiting for the user to approve tool calls (file reads, bash commands, etc.). With this flag, all tool calls are auto-approved.
 
-This flag is only safe when combined with **sandboxing**.
+This flag is safe when combined with **sandboxing** (recommended) or when targeting disposable environments like worktrees.
 
 ### Sandbox (OS-level isolation)
 
 Sandboxing provides OS-level filesystem and network restrictions using **Seatbelt** (macOS) or **bubblewrap** (Linux). When enabled:
 
 - Claude's filesystem access is restricted to allowed paths (home directory scope, not the entire system)
-- Network access is restricted
+- Network access is restricted to allowed domains
 - The exact restrictions depend on the Seatbelt (macOS) or bubblewrap (Linux) profile
 
-Without sandbox, `--dangerously-skip-permissions` gives Claude unrestricted access — **never run without it**.
+Without isolation, `--dangerously-skip-permissions` gives Claude unrestricted access. Configure an isolation mode in `config.yaml` — see [Configure isolation](#4-configure-isolation) for details. The dashboard displays a warning banner when no effective isolation is detected.
 
-The `claude-stream.sh` wrapper enforces this by checking all `settings.json` locations for `"sandbox": { "enabled": true }` and refusing to run if sandbox is not found.
+#### Sandbox scope and limitations
+
+**Sandbox settings are scoped to the Claude Code process that reads them.** This has important implications for the pipeline:
+
+- **Project-level settings** (`.claude/settings.json`) only affect the **interactive** Claude Code session running in that project directory (i.e., you as the developer). They do **not** affect headless `claude -p` invocations in worktrees.
+- **Worktree-level settings** (`work/worktrees/<name>/.claude/settings.json`) affect the **headless** Claude Code process that runs inside that worktree. The pipeline provisions PostToolUse hooks into worktrees via `ensure_worktree_hooks()` for dashboard log streaming.
+- **Global settings** (`~/.claude/settings.json`) affect all Claude Code invocations, both interactive and headless.
+
+```
+~/.claude/settings.json                  ← affects ALL Claude invocations
+automation/.claude/settings.json         ← affects YOUR interactive session only
+work/worktrees/<name>/.claude/settings.json  ← affects the HEADLESS pipeline Claude only
+```
+
+**Nested sandbox inheritance**: Seatbelt profiles are inherited by child processes and can only become **more** restrictive, never less. If the dashboard is started from within a sandboxed Claude session (`./start.sh` via Bash tool), all pipeline scripts inherit the outer sandbox restrictions. The inner Claude's sandbox settings cannot grant access that the outer sandbox blocks. To avoid this, **always start the dashboard from a terminal**, not from within Claude Code.
+
+**The script check is advisory, not enforcing**: When `isolation.mode` is `sandbox`, `claude-stream.sh` checks `~/.claude/settings.json` for `sandbox.enabled = true` and logs a warning if not found. It cannot verify that Seatbelt is actually enforcing restrictions at the OS level. The dashboard health check provides the same warning in the UI.
 
 #### Sandbox best practices for worktree pipelines
 
-The sandbox restricts filesystem writes to a set of allowed paths. Since worktrees live under `work/worktrees/` inside the project directory, they are writable by default (the project directory is always allowed). However, build tools and Claude itself need access to additional paths:
+If you choose to enable sandbox, the sandbox restricts filesystem writes to a set of allowed paths. Since worktrees live under `work/worktrees/` inside the project directory, they are writable by default (the project directory is always allowed). However, build tools need access to additional paths:
 
 - **`/tmp` and `/private/tmp`** — many build tools (Maven, npm, compilers) use temp directories for caches, intermediate output, and lock files. Without write access, builds will fail with permission errors
 - **`~/.m2`** — Maven's local repository cache. Required for any JVM project so dependencies can be downloaded and cached
 - **`~/.npm`** — npm's global cache. Required for frontend projects
 
-Configure these in `~/.claude/settings.json`:
+Configure these in `~/.claude/settings.json` (global settings):
 
 ```json
 {
@@ -110,25 +126,33 @@ Configure these in `~/.claude/settings.json`:
       "fs": {
         "write": ["~/.m2", "~/.npm", "/tmp", "/private/tmp"]
       }
+    },
+    "network": {
+      "allowedDomains": [
+        "repo.maven.apache.org",
+        "repo1.maven.org",
+        "registry.npmjs.org",
+        "*.npmjs.org"
+      ]
     }
   }
 }
 ```
 
-**Why `~/.claude/settings.json` and not project-level settings?** Sandbox permissions in the global settings file apply to all Claude Code invocations, including headless runs with `--dangerously-skip-permissions`. Project-level settings (`.claude/settings.json`) also work, but global settings ensure consistency across all worktrees and repos that the pipeline may operate on.
+**Why global settings?** Global settings (`~/.claude/settings.json`) apply to all Claude Code invocations, including headless runs in worktrees. Project-level settings only affect the interactive session (see [Sandbox scope and limitations](#sandbox-scope-and-limitations)).
 
 **Diagnosing sandbox issues**: if a build tool fails with "Operation not permitted" or "Permission denied" for a path outside the allowed list, add that path to `sandbox.permissions.fs.write`. Common culprits include language-specific caches (`~/.gradle`, `~/.cargo`, `~/.cache`) and tool config directories.
+
+**PATH resolution in sandboxed environments**: The sandbox shell doesn't source version managers (nvm, fnm, sdkman). `claude-stream.sh` compensates by resolving `node`, `mvn`, `java` paths on the host and injecting `export PATH=...` into the prompt. This is a workaround, not a guarantee — if Claude forgets to run the export, tools won't be found.
 
 ### `claude-stream.sh` — Central wrapper
 
 All pipeline scripts route through `claude-stream.sh`, which:
 
-1. **Verifies sandbox** is enabled before running (exits with error JSON if not)
-2. **Prepends sandbox prohibition** — every prompt automatically gets an instruction forbidding Claude from disabling or bypassing the sandbox, so individual scripts don't need to repeat it
-3. **Resolves tool paths** — the sandbox shell doesn't source nvm/fnm, so the script finds `node`, `mvn`, `java` on the host PATH and injects `export PATH=...` into the prompt so Claude can run build tools
-4. **Streams output** — runs `claude -p` with `--output-format stream-json`, pipes assistant messages to stderr (captured as dashboard logs), and captures the final result for stdout
-5. **Logs timestamped run markers** — emits `--- [YYYY-MM-DD HH:MM:SS] Claude run started ---` and `--- [YYYY-MM-DD HH:MM:SS] Claude run finished ---` to stderr, providing clear timing visibility in the dashboard logs
-6. **Manages the process** — uses a FIFO and traps SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket
+1. **Reads isolation mode** from `ISOLATION_MODE` env var (default: `sandbox`). In `sandbox` mode: checks for sandbox in settings, resolves tool paths, and prepends sandbox prohibition + PATH hints to the prompt. In `docker` mode: wraps the `claude -p` command in `docker run` with the worktree bind-mounted and caches volume-mounted. In `none` mode: runs `claude -p` directly without any sandbox-related logic
+2. **Streams output** — runs `claude -p` with `--output-format stream-json`, pipes assistant messages to stderr (captured as dashboard logs), and captures the final result for stdout
+3. **Logs timestamped run markers** — emits `--- [YYYY-MM-DD HH:MM:SS] Claude run started (isolation: <mode>) ---` and `--- [YYYY-MM-DD HH:MM:SS] Claude run finished ---` to stderr, providing clear timing visibility in the dashboard logs
+4. **Manages the process** — uses a FIFO and traps SIGTERM/SIGINT for clean shutdown when the dashboard interrupts a ticket
 
 ### Process management
 
@@ -192,9 +216,9 @@ Each pipeline stage constructs a detailed prompt that drives Claude Code's behav
 
 **Planning prompt** (`plan-ticket.sh`): Includes a hard stop rule — if *anything* is unclear, Claude must stop immediately and return a `needs_clarification` JSON instead of guessing. The assessment summary from the previous stage is injected into the prompt so Claude builds on the prior analysis. If the ticket is clear, Claude runs the `/openspec-ff-change` skill which generates structured OpenSpec artifacts (proposal, design, specs, task breakdown) in the worktree. OpenSpec skills are automatically provisioned into the worktree before invocation.
 
-**Implementation prompt** (`implement-ticket.sh`): Instructs Claude to discover and respect project-specific code quality rules *before* writing any code — it must find lint configs (ESLint, ktlint, checkstyle, etc.), run existing checks, and note which tools are enforced. It runs all tests before and after implementation. User-provided instructions (optional, from the dashboard dialog) are prepended to the prompt.
+**Implementation prompt** (`implement-ticket.sh`): For **direct (simple) implementations**, the prompt focuses on implementing the change without pre-implementation quality checks — the target repo's CLAUDE.md already describes project conventions. Post-implementation, Claude runs compile/test/lint checks only if application code was changed (not for config-only or docs-only changes). For **OpenSpec (complex) implementations**, the prompt instructs Claude to discover and respect project-specific code quality rules *before* writing any code — it must find lint configs (ESLint, ktlint, checkstyle, etc.), run existing checks, and note which tools are enforced. It runs all tests before and after implementation. User-provided instructions (optional, from the dashboard dialog) are prepended to the prompt in both flows.
 
-The sandbox bypass prohibition is not repeated in individual scripts — it is centrally enforced by `claude-stream.sh` which prepends it to every prompt automatically.
+In sandbox mode, the sandbox bypass prohibition is centrally enforced by `claude-stream.sh` which prepends it to every prompt. In docker and none modes, no sandbox hints are added.
 
 **Implementation retry loop ("Ralph loop")**: If Claude's implementation run produces no file changes (no git diff, no new files), the system automatically retries up to `max_impl_attempts` times (default 3, configurable in config.yaml). This handles cases where Claude blocks, fails silently, or encounters transient API errors. Each attempt is logged with its attempt number. Verification retries are controlled by `max_verify_attempts` (default 2).
 
@@ -215,6 +239,7 @@ The sandbox bypass prohibition is not repeated in individual scripts — it is c
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (`claude` command available)
 - [GitHub CLI](https://cli.github.com/) (`gh` authenticated with repo and project **write** access)
 - `jq` (for JSON parsing in scripts)
+- [Docker](https://www.docker.com/) (only if using `isolation.mode: "docker"`)
 
 ## Setup
 
@@ -277,16 +302,16 @@ gh auth status
 
 Required scopes: `repo`, `project`, `read:org`.
 
-### 4. Enable sandbox
+### 4. Configure isolation
 
-Claude Code runs with `--dangerously-skip-permissions` for headless operation. Sandbox **must** be enabled to restrict filesystem and network access:
+Claude Code runs with `--dangerously-skip-permissions` for headless operation. Configure an isolation mode in `config.yaml` to limit what Claude can do:
 
-```bash
-claude
-# then type: /sandbox
+```yaml
+isolation:
+  mode: "sandbox"  # "sandbox" | "docker" | "none"
 ```
 
-Or add to `~/.claude/settings.json` (recommended — includes write permissions needed by build tools):
+**Option A: Sandbox (default)** — OS-level isolation via Seatbelt (macOS) or bubblewrap (Linux). Add to `~/.claude/settings.json`:
 
 ```json
 {
@@ -296,12 +321,45 @@ Or add to `~/.claude/settings.json` (recommended — includes write permissions 
       "fs": {
         "write": ["~/.m2", "~/.npm", "/tmp", "/private/tmp"]
       }
+    },
+    "network": {
+      "allowedDomains": [
+        "repo.maven.apache.org",
+        "repo1.maven.org",
+        "registry.npmjs.org",
+        "*.npmjs.org"
+      ]
     }
   }
 }
 ```
 
-Adjust the write paths for your stack — see [Sandbox best practices for worktree pipelines](#sandbox-best-practices-for-worktree-pipelines) for details.
+Adjust the write paths and domains for your stack — see [Sandbox best practices for worktree pipelines](#sandbox-best-practices-for-worktree-pipelines) for details.
+
+**Option B: Docker** — Run Claude inside a Docker container. Build the image and configure:
+
+```bash
+docker build -f Dockerfile.claude -t automation-claude:latest .
+```
+
+```yaml
+isolation:
+  mode: "docker"
+  docker:
+    image: "automation-claude:latest"
+    cache_mounts:
+      - "~/.m2:/root/.m2"
+      - "~/.npm:/root/.npm"
+```
+
+The container gets the worktree bind-mounted and `ANTHROPIC_API_KEY` passed through. Tools (Node.js, Java, Maven) are pre-installed on PATH — no sandbox PATH hacks needed.
+
+**Option C: None** — No isolation. Claude runs directly on the host with unrestricted access. The dashboard will show a persistent warning banner.
+
+```yaml
+isolation:
+  mode: "none"
+```
 
 ### 5. Start the dashboard
 
@@ -320,6 +378,7 @@ Stop with:
 
 ```
 config.yaml.template     # Template for config.yaml — copy to config.yaml and customize
+Dockerfile.claude        # Docker image for isolation.mode: "docker" (Node.js, Java, Maven, Claude CLI)
 config.yaml              # Local config (gitignored) — target repos, pipeline, and dashboard config
 start.sh / stop.sh       # Dashboard lifecycle scripts
 automation.db            # SQLite database (auto-created)
@@ -329,7 +388,7 @@ dashboard/               # Next.js dashboard — UI, API routes, and lib modules
   drizzle.config.ts      #   drizzle-kit configuration
   drizzle/               #   Migration SQL files (managed by drizzle-kit)
 scripts/                 # Pipeline shell scripts (assess, plan, implement, etc.)
-  common.sh              #   Shared functions (worktree, sandbox, OpenSpec provisioning)
+  common.sh              #   Shared functions (worktree, hooks provisioning, OpenSpec provisioning)
 openspec/                # OpenSpec artifacts and specs
 work/                    # Cloned target repos and worktrees (auto-created)
 ```

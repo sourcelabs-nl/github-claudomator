@@ -23,44 +23,40 @@ derive_names() {
   WORKTREE_DIR="$PROJECT_ROOT/work/worktrees/${CHANGE_NAME}"
 }
 
-# Ensure the worktree's .claude/settings.json has sandbox network config
-# so the nested Claude process can reach npm/maven registries.
+# Ensure the worktree has PostToolUse hooks for dashboard log streaming.
+# Uses host.docker.internal when running in Docker isolation mode.
 # Must be called after WORKTREE_DIR is set.
-ensure_worktree_sandbox_network() {
+ensure_worktree_hooks() {
   local settings_file="$WORKTREE_DIR/.claude/settings.json"
-  local automation_settings="$PROJECT_ROOT/.claude/settings.local.json"
-
-  # Read allowed domains from the automation project settings
-  local domains
-  domains=$(jq -r '.sandbox.network.allowedDomains // empty' "$automation_settings" 2>/dev/null) || true
-  if [ -z "$domains" ]; then
-    return
+  local hook_host="localhost"
+  if [ "${ISOLATION_MODE:-}" = "docker" ]; then
+    hook_host="host.docker.internal"
   fi
 
-  # Read allowed write paths from the automation project settings
-  local write_paths
-  write_paths=$(jq -r '.sandbox.filesystem.allowWrite // empty' "$automation_settings" 2>/dev/null) || true
+  local hooks_json
+  hooks_json=$(jq -n --arg host "$hook_host" '{
+    hooks: {
+      PostToolUse: [{
+        hooks: [{
+          type: "http",
+          url: ("http://" + $host + ":3000/api/hooks"),
+          timeout: 5
+        }]
+      }]
+    }
+  }')
 
   mkdir -p "$WORKTREE_DIR/.claude"
 
   if [ -f "$settings_file" ]; then
-    # Merge sandbox config into existing settings
+    # Merge hooks into existing settings
     local updated
-    updated=$(jq --argjson domains "$domains" --argjson paths "${write_paths:-[]}" '
-      .sandbox.enabled = true |
-      .sandbox.autoAllowBashIfSandboxed = true |
-      .sandbox.network.allowedDomains = $domains |
-      if $paths | length > 0 then .sandbox.filesystem.allowWrite = $paths else . end
-    ' "$settings_file") || true
+    updated=$(jq --argjson hooks "$hooks_json" '. * $hooks' "$settings_file") || true
     if [ -n "$updated" ]; then
       echo "$updated" > "$settings_file"
     fi
   else
-    # Create settings with sandbox config
-    jq -n --argjson domains "$domains" --argjson paths "${write_paths:-[]}" '
-      {sandbox: {enabled: true, autoAllowBashIfSandboxed: true, network: {allowedDomains: $domains}}} |
-      if $paths | length > 0 then .sandbox.filesystem.allowWrite = $paths else . end
-    ' > "$settings_file"
+    echo "$hooks_json" > "$settings_file"
   fi
 }
 

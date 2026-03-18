@@ -28,9 +28,7 @@ if ! (cd "$WORKTREE_DIR" && git rev-parse --is-inside-work-tree >/dev/null 2>&1)
 fi
 
 cd "$WORKTREE_DIR"
-
-# Ensure worktree has sandbox network config
-ensure_worktree_sandbox_network
+ensure_worktree_hooks
 
 # Run Claude with just the instruction — no quality checks, no structured flow
 PROMPT="You are working on an existing implementation for issue #${ISSUE_NUMBER}: ${TITLE}.

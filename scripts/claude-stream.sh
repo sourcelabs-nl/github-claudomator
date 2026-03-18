@@ -9,89 +9,56 @@ PROMPT="$1"
 shift || true
 
 # ============================================================
-# SANDBOX CHECK — refuse to run without sandbox enabled
+# ISOLATION MODE — sandbox, docker, or none
 # ============================================================
-SANDBOX_ENABLED=false
+ISOLATION_MODE="${ISOLATION_MODE:-sandbox}"
 
-# Check all possible settings locations for sandbox config
-for SETTINGS_FILE in \
-  "$HOME/.claude/settings.json" \
-  "$HOME/.claude/settings.local.json" \
-  ".claude/settings.json" \
-  ".claude/settings.local.json"; do
-  if [ -f "$SETTINGS_FILE" ]; then
-    SANDBOX_VAL=$(jq -r '.sandbox.enabled // empty' "$SETTINGS_FILE" 2>/dev/null) || true
-    if [ "$SANDBOX_VAL" = "true" ]; then
-      SANDBOX_ENABLED=true
-      break
-    fi
-  fi
-done
-
-# Also check if sandbox was enabled via CLI (check claude config)
-if [ "$SANDBOX_ENABLED" = false ]; then
-  # Try to detect sandbox from claude's own config
-  CLAUDE_CONFIG_DIR="$HOME/.claude"
-  for f in "$CLAUDE_CONFIG_DIR"/settings*.json "$CLAUDE_CONFIG_DIR"/projects/*/settings*.json; do
-    [ -f "$f" ] || continue
-    SANDBOX_VAL=$(jq -r '.sandbox.enabled // empty' "$f" 2>/dev/null) || true
-    if [ "$SANDBOX_VAL" = "true" ]; then
-      SANDBOX_ENABLED=true
-      break
+if [ "$ISOLATION_MODE" = "sandbox" ]; then
+  # Check if sandbox is actually enabled in settings
+  SANDBOX_ENABLED=false
+  for SETTINGS_FILE in \
+    "$HOME/.claude/settings.json" \
+    "$HOME/.claude/settings.local.json"; do
+    if [ -f "$SETTINGS_FILE" ]; then
+      SANDBOX_VAL=$(jq -r '.sandbox.enabled // empty' "$SETTINGS_FILE" 2>/dev/null) || true
+      if [ "$SANDBOX_VAL" = "true" ]; then
+        SANDBOX_ENABLED=true
+        break
+      fi
     fi
   done
-fi
 
-if [ "$SANDBOX_ENABLED" = false ]; then
-  echo "" >&2
-  echo "================================================================" >&2
-  echo "  WARNING: SANDBOX IS NOT ENABLED!" >&2
-  echo "" >&2
-  echo "  Running --dangerously-skip-permissions without sandbox" >&2
-  echo "  gives Claude unrestricted access to your filesystem" >&2
-  echo "  and network. This is unsafe!" >&2
-  echo "" >&2
-  echo "  To enable sandbox, run: /sandbox in Claude Code" >&2
-  echo "  Or add to ~/.claude/settings.json:" >&2
-  echo '    { "sandbox": { "enabled": true } }' >&2
-  echo "" >&2
-  echo "  Set SKIP_SANDBOX_CHECK=1 to bypass this warning." >&2
-  echo "================================================================" >&2
-  echo "" >&2
-
-  if [ "${SKIP_SANDBOX_CHECK:-}" != "1" ]; then
-    echo '{"status": "error", "error": "Sandbox is not enabled. Enable sandbox before running headless Claude commands. See dashboard logs for details."}'
-    exit 1
+  if [ "$SANDBOX_ENABLED" = false ]; then
+    echo "WARNING: isolation.mode is 'sandbox' but sandbox is not enabled in ~/.claude/settings.json" >&2
   fi
-fi
 
-# Resolve tool paths so sandboxed Claude can find them
-# (the sandbox shell may not source nvm/fnm, losing managed binaries)
-ENV_HINT=""
-TOOL_DIRS=""
-for tool in node mvn java; do
-  TOOL_PATH="$(which "$tool" 2>/dev/null)" || true
-  if [ -n "$TOOL_PATH" ]; then
-    TOOL_DIR="$(dirname "$TOOL_PATH")"
-    case ":$TOOL_DIRS:" in
-      *":$TOOL_DIR:"*) ;; # already added
-      *) TOOL_DIRS="${TOOL_DIRS:+$TOOL_DIRS:}$TOOL_DIR" ;;
-    esac
-  fi
-done
-if [ -n "$TOOL_DIRS" ]; then
-  ENV_HINT="IMPORTANT: Before running ANY Bash command that uses node, npm, npx, mvn, or java, you MUST first run: export PATH=\"$TOOL_DIRS:\$PATH\" — The sandbox does not have these tools on the default PATH. Run this export as a prefix to your commands or in a separate Bash call at the start.
+  # Resolve tool paths so sandboxed Claude can find them
+  # (the sandbox shell may not source nvm/fnm, losing managed binaries)
+  ENV_HINT=""
+  TOOL_DIRS=""
+  for tool in node mvn java; do
+    TOOL_PATH="$(which "$tool" 2>/dev/null)" || true
+    if [ -n "$TOOL_PATH" ]; then
+      TOOL_DIR="$(dirname "$TOOL_PATH")"
+      case ":$TOOL_DIRS:" in
+        *":$TOOL_DIR:"*) ;; # already added
+        *) TOOL_DIRS="${TOOL_DIRS:+$TOOL_DIRS:}$TOOL_DIR" ;;
+      esac
+    fi
+  done
+  if [ -n "$TOOL_DIRS" ]; then
+    ENV_HINT="IMPORTANT: Before running ANY Bash command that uses node, npm, npx, mvn, or java, you MUST first run: export PATH=\"$TOOL_DIRS:\$PATH\" — The sandbox does not have these tools on the default PATH. Run this export as a prefix to your commands or in a separate Bash call at the start.
 
 "
-fi
+  fi
 
-SANDBOX_HINT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disable or bypass the sandbox. If a command fails due to sandbox restrictions, report the failure — do not work around it by disabling security measures.
+  SANDBOX_HINT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disable or bypass the sandbox. If a command fails due to sandbox restrictions, report the failure — do not work around it by disabling security measures.
 
 "
+  PROMPT="${SANDBOX_HINT}${ENV_HINT}${PROMPT}"
+fi
 
-PROMPT="${SANDBOX_HINT}${ENV_HINT}${PROMPT}"
-
-echo "--- [$(date '+%Y-%m-%d %H:%M:%S')] Claude run started ---" >&2
+echo "--- [$(date '+%Y-%m-%d %H:%M:%S')] Claude run started (isolation: ${ISOLATION_MODE}) ---" >&2
 if [ -n "${USER_INSTRUCTIONS:-}" ]; then
   echo "--- User instructions: ${USER_INSTRUCTIONS} ---" >&2
 fi
@@ -104,7 +71,31 @@ STREAMED=false
 FIFO=$(mktemp -u)
 mkfifo "$FIFO"
 
-claude -p "$PROMPT" --output-format stream-json --verbose --dangerously-skip-permissions "$@" 2>&2 > "$FIFO" &
+# Build the claude command
+CLAUDE_CMD=(claude -p "$PROMPT" --output-format stream-json --verbose --dangerously-skip-permissions "$@")
+
+if [ "$ISOLATION_MODE" = "docker" ]; then
+  DOCKER_IMAGE="${DOCKER_IMAGE:-automation-claude:latest}"
+  DOCKER_CACHE_MOUNTS="${DOCKER_CACHE_MOUNTS:-}"
+
+  DOCKER_ARGS=(docker run --rm -w /workspace -v "$PWD:/workspace" -e ANTHROPIC_API_KEY)
+
+  # Add cache mounts from comma-separated DOCKER_CACHE_MOUNTS
+  if [ -n "$DOCKER_CACHE_MOUNTS" ]; then
+    IFS=',' read -ra MOUNTS <<< "$DOCKER_CACHE_MOUNTS"
+    for mount in "${MOUNTS[@]}"; do
+      # Expand ~ to $HOME in the host path (before the colon)
+      expanded="${mount/#\~/$HOME}"
+      DOCKER_ARGS+=(-v "$expanded")
+    done
+  fi
+
+  DOCKER_ARGS+=("$DOCKER_IMAGE")
+  "${DOCKER_ARGS[@]}" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
+else
+  # sandbox or none — run claude directly
+  "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
+fi
 CLAUDE_PID=$!
 
 # Clean up claude process and FIFO on exit/signal

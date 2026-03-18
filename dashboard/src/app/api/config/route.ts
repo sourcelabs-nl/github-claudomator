@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getConfig } from "@/lib/config";
+import { getConfig, checkIsolationHealth } from "@/lib/config";
 import { checkGitHubHealth } from "@/lib/github";
 
 export async function GET() {
@@ -10,5 +10,6 @@ export async function GET() {
     projectNumber: t.project_number,
   }));
   const github = checkGitHubHealth(config.targets.map((t) => t.repo));
-  return NextResponse.json({ targets, github, instanceId: config.instance_id, maxConcurrentPipelines: config.pipeline.max_concurrent_pipelines });
+  const isolation = checkIsolationHealth();
+  return NextResponse.json({ targets, github, isolation, instanceId: config.instance_id, maxConcurrentPipelines: config.pipeline.max_concurrent_pipelines });
 }

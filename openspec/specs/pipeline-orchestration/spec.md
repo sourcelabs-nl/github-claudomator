@@ -49,16 +49,24 @@ Each ticket SHALL get its own git worktree at `work/worktrees/<change-name>/` fo
 - **WHEN** the user starts planning for two tickets simultaneously
 - **THEN** each runs in its own worktree without interfering with the other
 
-### Requirement: MANDATORY sandbox with --dangerously-skip-permissions
-All `claude -p` invocations MUST have sandbox enabled in the Claude Code settings. The `--dangerously-skip-permissions` flag bypasses tool-level permission prompts, while the sandbox provides OS-level filesystem and network isolation (Seatbelt on macOS, bubblewrap on Linux). Sandbox is configured via `settings.json` or the `/sandbox` command — it is NOT a CLI flag.
+### Requirement: Configurable isolation with --dangerously-skip-permissions
+All `claude -p` invocations SHOULD have isolation enabled (sandbox, Docker, or equivalent). The `--dangerously-skip-permissions` flag bypasses tool-level permission prompts, while isolation provides OS-level filesystem and network restrictions. Isolation mode is configured via `config.yaml` under `isolation.mode`: `sandbox` (default), `docker`, or `none`.
 
-#### Scenario: Sandbox enabled
-- **WHEN** headless Claude Code runs with `--dangerously-skip-permissions`
-- **THEN** sandbox MUST be enabled in the environment's Claude Code settings
+#### Scenario: Sandbox mode enabled
+- **WHEN** `isolation.mode` is `sandbox`
+- **AND** headless Claude Code runs with `--dangerously-skip-permissions`
+- **THEN** sandbox SHOULD be enabled in `~/.claude/settings.json`
+- **AND** the dashboard SHALL warn if it is not
 
-#### Scenario: Sandbox restricts access
-- **WHEN** Claude Code runs inside the sandbox
-- **THEN** filesystem access is restricted to allowed paths (home directory scope) and network access is restricted
+#### Scenario: Docker mode enabled
+- **WHEN** `isolation.mode` is `docker`
+- **THEN** Claude Code runs inside a Docker container which provides isolation
+- **AND** no sandbox configuration is needed in `settings.json`
+
+#### Scenario: No isolation mode
+- **WHEN** `isolation.mode` is `none`
+- **THEN** Claude Code runs directly on the host without isolation
+- **AND** the dashboard SHALL display a persistent warning
 
 ### Requirement: Runner spawns pipeline scripts from dashboard
 The dashboard's runner module SHALL spawn pipeline scripts as detached child processes, capturing stdout/stderr. The runner SHALL accept an optional `ticketId` parameter to stream output chunks to the `ticket_logs` database table in real-time. Process PIDs are stored in the database for interrupt and recovery support.
@@ -129,6 +137,21 @@ The database uses WAL mode for concurrent read/write access. Migrations are hand
 - **WHEN** Claude Code completes a tool use and the HTTP hook fires
 - **THEN** a row is inserted into the `ticket_logs` table with `stream = 'hook'`
 
+### Requirement: Worktree hook provisioning
+Pipeline scripts that run Claude in a worktree SHALL provision a PostToolUse HTTP hook in the worktree's `.claude/settings.json` via `ensure_worktree_hooks()` in `common.sh`. The hook URL SHALL point to the dashboard's `/api/hooks` endpoint. When the isolation mode is `docker`, the hook URL SHALL use `host.docker.internal` instead of `localhost` so the container can reach the host dashboard. Hooks SHALL NOT be committed to the project-level `.claude/settings.json`.
+
+#### Scenario: Hook provisioned in worktree
+- **WHEN** a pipeline script prepares a worktree for Claude execution
+- **THEN** the worktree's `.claude/settings.json` contains a PostToolUse hook pointing to `http://localhost:3000/api/hooks`
+
+#### Scenario: Hook URL adjusted for Docker isolation
+- **WHEN** `ISOLATION_MODE` is `docker`
+- **THEN** the hook URL uses `host.docker.internal` instead of `localhost`
+
+#### Scenario: Hook merged with existing settings
+- **WHEN** the worktree already has a `.claude/settings.json` (e.g. from OpenSpec skill provisioning)
+- **THEN** the hooks are merged into the existing file rather than overwriting it
+
 ### Requirement: Robust JSON parsing of script output
 The dashboard API routes SHALL extract the last JSON object from script stdout, since git and gh CLI output may precede the final JSON result from `jq`. The parsing uses `lastIndexOf("\n{")` to find the last JSON block rather than parsing all of stdout.
 
@@ -165,17 +188,21 @@ The system SHALL provide `start.sh` and `stop.sh` scripts to manage the dashboar
 - **THEN** `./stop.sh` kills it via the port fallback
 
 ### Requirement: Central sandbox prohibition via claude-stream.sh
-The `claude-stream.sh` wrapper SHALL prepend a sandbox bypass prohibition instruction to every prompt automatically. This eliminates the need for individual scripts to include it and ensures all Claude invocations are covered.
+The `claude-stream.sh` wrapper SHALL prepend a sandbox bypass prohibition instruction to the prompt ONLY when running in `sandbox` isolation mode. In `docker` or `none` mode, the prohibition hint SHALL be omitted.
 
-#### Scenario: Sandbox instruction prepended to every prompt
-- **WHEN** any pipeline script calls `claude-stream.sh`
+#### Scenario: Sandbox hint prepended in sandbox mode
+- **WHEN** any pipeline script calls `claude-stream.sh` with `isolation.mode` set to `sandbox`
 - **THEN** the prompt is prefixed with an instruction telling Claude to never disable or bypass the sandbox
 
-### Requirement: PATH resolution for sandboxed environments
-The `claude-stream.sh` wrapper SHALL detect the host paths for `node`, `mvn`, and `java` and prepend an `export PATH` instruction to the prompt. The sandbox shell does not source nvm/fnm, so managed binaries would not be found without this.
+#### Scenario: Sandbox hint omitted in other modes
+- **WHEN** any pipeline script calls `claude-stream.sh` with `isolation.mode` set to `docker` or `none`
+- **THEN** no sandbox prohibition is prepended to the prompt
 
-#### Scenario: Node found on host
-- **WHEN** `node` is available on the host PATH
+### Requirement: PATH resolution for sandboxed environments
+The `claude-stream.sh` wrapper SHALL detect the host paths for `node`, `mvn`, and `java` and prepend an `export PATH` instruction to the prompt ONLY when running in `sandbox` isolation mode. In `docker` mode, tools are available on PATH inside the container. In `none` mode, tools are available on the host PATH natively.
+
+#### Scenario: PATH hint in sandbox mode
+- **WHEN** `isolation.mode` is `sandbox` and `node` is available on the host PATH
 - **THEN** its directory is included in the PATH export instruction in the prompt
 
 ### Requirement: FIFO-based streaming with cleanup

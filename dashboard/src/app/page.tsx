@@ -937,6 +937,8 @@ export default function Home() {
   const [actionError, setActionError] = useState<{ id: number; message: string } | null>(null);
   const [githubHealth, setGithubHealth] = useState<{ authenticated: boolean; user: string | null; repos: Record<string, { accessible: boolean; error?: string }> } | null>(null);
   const [githubBannerDismissed, setGithubBannerDismissed] = useState(false);
+  const [isolationHealth, setIsolationHealth] = useState<{ mode: string; healthy: boolean; warning?: string } | null>(null);
+  const [isolationBannerDismissed, setIsolationBannerDismissed] = useState(false);
 
   // Hydrate hidden states from localStorage after mount to avoid SSR mismatch
   useEffect(() => {
@@ -1003,6 +1005,9 @@ export default function Home() {
       }
       if (data?.github) {
         setGithubHealth(data.github);
+      }
+      if (data?.isolation) {
+        setIsolationHealth(data.isolation);
       }
     });
     fetchData();
@@ -1650,6 +1655,22 @@ export default function Home() {
           </div>
           <button
             onClick={() => setGithubBannerDismissed(true)}
+            className="ml-4 shrink-0 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-200"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
+
+      {isolationHealth && !isolationBannerDismissed && !isolationHealth.healthy && (
+        <div className="mb-4 flex items-center justify-between rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-600 dark:bg-amber-900/30 dark:text-amber-300">
+          <div className="space-y-1">
+            <p>Isolation mode: <code className="rounded bg-amber-100 px-1 dark:bg-amber-800">{isolationHealth.mode}</code> — {isolationHealth.warning}</p>
+          </div>
+          <button
+            onClick={() => setIsolationBannerDismissed(true)}
             className="ml-4 shrink-0 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-200"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-5 h-5">

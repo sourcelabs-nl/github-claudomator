@@ -18,5 +18,13 @@ pipeline:
   max_impl_attempts: 3
   max_verify_attempts: 2
 
+isolation:
+  mode: "sandbox"  # "sandbox" | "docker" | "none"
+  # docker:
+  #   image: "automation-claude:latest"
+  #   cache_mounts:
+  #     - "~/.m2:/root/.m2"
+  #     - "~/.npm:/root/.npm"
+
 dashboard:
   port: 3000

@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { execSync } from "child_process";
 import YAML from "yaml";
 
 export interface Target {
@@ -12,6 +13,16 @@ export interface Target {
   };
 }
 
+export type IsolationMode = "sandbox" | "docker" | "none";
+
+export interface IsolationConfig {
+  mode: IsolationMode;
+  docker: {
+    image: string;
+    cache_mounts: string[];
+  };
+}
+
 export interface AppConfig {
   instance_id: string;
   targets: Target[];
@@ -20,6 +31,7 @@ export interface AppConfig {
     max_impl_attempts: number;
     max_verify_attempts: number;
   };
+  isolation: IsolationConfig;
   dashboard: {
     port: number;
   };
@@ -63,6 +75,9 @@ export function getConfig(): AppConfig {
       };
     });
 
+    const rawMode = String(parsed.isolation?.mode ?? "sandbox");
+    const isolationMode: IsolationMode = (rawMode === "docker" || rawMode === "none") ? rawMode : "sandbox";
+
     _config = {
       instance_id: String(instanceId),
       targets,
@@ -71,12 +86,59 @@ export function getConfig(): AppConfig {
         max_impl_attempts: Number(parsed.pipeline?.max_impl_attempts ?? 3),
         max_verify_attempts: Number(parsed.pipeline?.max_verify_attempts ?? 2),
       },
+      isolation: {
+        mode: isolationMode,
+        docker: {
+          image: String(parsed.isolation?.docker?.image ?? "automation-claude:latest"),
+          cache_mounts: Array.isArray(parsed.isolation?.docker?.cache_mounts)
+            ? parsed.isolation.docker.cache_mounts.map(String)
+            : ["~/.m2:/root/.m2", "~/.npm:/root/.npm"],
+        },
+      },
       dashboard: {
         port: Number(parsed.dashboard?.port ?? 3000),
       },
     };
   }
   return _config;
+}
+
+export interface IsolationHealth {
+  mode: IsolationMode;
+  healthy: boolean;
+  warning?: string;
+}
+
+export function checkIsolationHealth(): IsolationHealth {
+  const { isolation } = getConfig();
+
+  switch (isolation.mode) {
+    case "sandbox": {
+      const settingsPath = path.join(process.env.HOME ?? "", ".claude", "settings.json");
+      try {
+        if (fs.existsSync(settingsPath)) {
+          const settings = JSON.parse(fs.readFileSync(settingsPath, "utf-8"));
+          if (settings?.sandbox?.enabled === true) {
+            return { mode: "sandbox", healthy: true };
+          }
+        }
+      } catch (err) {
+        console.error("Failed to read sandbox settings:", err);
+      }
+      return { mode: "sandbox", healthy: false, warning: "Sandbox not enabled in ~/.claude/settings.json" };
+    }
+    case "docker": {
+      try {
+        execSync("docker info", { encoding: "utf-8", timeout: 5000, stdio: "pipe" });
+        return { mode: "docker", healthy: true };
+      } catch (err) {
+        console.error("Docker health check failed:", err);
+        return { mode: "docker", healthy: false, warning: "Docker is not running" };
+      }
+    }
+    case "none":
+      return { mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access" };
+  }
 }
 
 export function getTargetForRepo(repo: string): Target {

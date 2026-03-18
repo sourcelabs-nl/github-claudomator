@@ -82,10 +82,8 @@ ${ASSESSMENT}
 "
 fi
 
-# Ensure worktree has sandbox network config for npm/maven access
-ensure_worktree_sandbox_network
-
-# Provision OpenSpec skills into the worktree
+# Provision hooks and OpenSpec skills into the worktree
+ensure_worktree_hooks
 ensure_worktree_openspec_skills
 
 # Run Claude Code headless with /openspec-ff-change

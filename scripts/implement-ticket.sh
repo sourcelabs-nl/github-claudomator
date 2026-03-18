@@ -79,9 +79,6 @@ git clean -fd 2>&1 >&2 || true
 # Rebase onto latest main so implementation is based on current code
 sync_with_main
 
-# Ensure worktree has sandbox network config for npm/maven access
-ensure_worktree_sandbox_network
-
 # Run Claude Code headless with /openspec-apply-change
 # Ensure we're in the worktree for all claude and git operations
 cd "$WORKTREE_DIR"
@@ -100,7 +97,8 @@ if [ -n "$ASSESSMENT_SUMMARY" ]; then
   DIRECT_IMPL=true
 fi
 
-# Provision OpenSpec skills into the worktree (only needed for OpenSpec flow)
+# Provision hooks and OpenSpec skills into the worktree
+ensure_worktree_hooks
 if [ "$DIRECT_IMPL" = false ]; then
   ensure_worktree_openspec_skills
 fi

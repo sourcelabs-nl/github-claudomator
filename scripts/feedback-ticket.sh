@@ -24,9 +24,7 @@ if [ ! -d "$WORKTREE_DIR" ] || ! (cd "$WORKTREE_DIR" && git rev-parse --is-insid
 fi
 
 cd "$WORKTREE_DIR"
-
-# Ensure worktree has sandbox network config for npm/maven access
-ensure_worktree_sandbox_network
+ensure_worktree_hooks
 
 echo "Running Claude with user feedback in worktree: $(pwd)" >&2
 

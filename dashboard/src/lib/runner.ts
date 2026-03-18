@@ -1,8 +1,20 @@
 import { spawn, ChildProcess } from "child_process";
 import path from "path";
 import { appendTicketLog, setTicketPid, getTicketPid } from "./db";
+import { getConfig } from "./config";
 
 const SCRIPTS_DIR = path.join(process.cwd(), "..", "scripts");
+
+/** Build isolation env vars from config for pipeline scripts. */
+function isolationEnv(): Record<string, string> {
+  const { isolation } = getConfig();
+  const env: Record<string, string> = { ISOLATION_MODE: isolation.mode };
+  if (isolation.mode === "docker") {
+    env.DOCKER_IMAGE = isolation.docker.image;
+    env.DOCKER_CACHE_MOUNTS = isolation.docker.cache_mounts.join(",");
+  }
+  return env;
+}
 
 // Track running processes by ticket ID
 const runningProcesses = new Map<number, ChildProcess>();
@@ -24,7 +36,7 @@ export function runScript(
     const scriptPath = path.join(SCRIPTS_DIR, scriptName);
     const child = spawn("bash", [scriptPath, ...args], {
       cwd: path.join(process.cwd(), ".."),
-      env: { ...process.env, ...env },
+      env: { ...process.env, ...isolationEnv(), ...env },
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     });

@@ -26,25 +26,17 @@ This applies to ALL scripts:
 
 Never invoke `claude -p` without `--dangerously-skip-permissions` — it will hang waiting for user input.
 
-## MANDATORY: Sandboxing
+## MANDATORY: Isolation
 
-`--dangerously-skip-permissions` MUST only be used with sandboxing enabled. Sandboxing is NOT a CLI flag — it is configured via `settings.json` or the `/sandbox` command inside Claude Code. It provides OS-level filesystem and network isolation (Seatbelt on macOS, bubblewrap on Linux).
+`--dangerously-skip-permissions` SHOULD be used with isolation enabled. The isolation mode is configured in `config.yaml` under `isolation.mode`:
 
-Ensure sandboxing is enabled in the environment where headless scripts run:
+- **`sandbox`** (default): OS-level isolation via Seatbelt (macOS) or bubblewrap (Linux). Requires `sandbox.enabled = true` in `~/.claude/settings.json`.
+- **`docker`**: Runs Claude inside a Docker container. Build the image with `docker build -f Dockerfile.claude -t automation-claude:latest .`
+- **`none`**: No isolation. The dashboard will show a warning banner.
 
-```json
-{
-  "sandbox": {
-    "enabled": true
-  }
-}
-```
+Without isolation, `--dangerously-skip-permissions` gives Claude unrestricted access to the filesystem and network. The dashboard displays a persistent warning when no effective isolation is detected.
 
-Without sandboxing, `--dangerously-skip-permissions` gives Claude unrestricted access to the filesystem and network, which is unsafe.
-
-### `SKIP_SANDBOX_CHECK` escape hatch
-
-`scripts/claude-stream.sh` enforces a sandbox check before running headless Claude. Setting `SKIP_SANDBOX_CHECK=1` bypasses this check and allows execution without sandbox verification. **Do not use this in production** — it exists only for local debugging. If the sandbox check fails, fix the sandbox configuration instead of bypassing it.
+Isolation env vars (`ISOLATION_MODE`, `DOCKER_IMAGE`, `DOCKER_CACHE_MOUNTS`) are passed from the dashboard to pipeline scripts via `runner.ts` and consumed by `claude-stream.sh`.
 
 ## MANDATORY: Destructive Actions Require User Consent
 
