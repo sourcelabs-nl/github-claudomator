@@ -71,7 +71,7 @@ EOF
 chmod 600 "$ENV_FILE"
 
 echo ""
-echo "Credentials written to .env.docker"
+echo "Credentials written to docker/.env.docker"
 echo ""
 echo "Next steps:"
 echo "  1. Copy and edit config.yaml:  cp config.yaml.template config.yaml"

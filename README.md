@@ -109,11 +109,7 @@ Key properties:
 - **Cache mounts** — host caches (`~/.m2`, `~/.npm`) can be volume-mounted to avoid re-downloading dependencies on each run
 - **Automatic cleanup** — containers are cleaned up on dismiss, restart, archive, and interrupt. Orphaned containers are removed on dashboard startup
 
-Build the image and configure:
-
-```bash
-docker build -f Dockerfile.claude -t automation-claude:latest .
-```
+The isolation image is built automatically on first `./start.sh`. To build or rebuild manually: `./docker.sh build`
 
 ```yaml
 isolation:
@@ -299,10 +295,10 @@ Edit `config.yaml` with your repo and project board details (see [Configuration 
 **2. Extract credentials**
 
 ```bash
-./docker-setup.sh
+./docker.sh setup
 ```
 
-This extracts your GitHub token, Claude credentials, and git identity from the host and writes them to `.env.docker`. It fails fast with clear error messages if anything is missing.
+This extracts your GitHub token, Claude credentials, and git identity from the host and writes them to `docker/.env.docker`. It fails fast with clear error messages if anything is missing.
 
 Your `gh` token needs the `project` scope (write access) to move tickets on the project board. If you only have `read:project`, add it:
 
@@ -376,11 +372,7 @@ isolation:
   mode: "docker"  # "docker" | "sandbox" | "none"
 ```
 
-**Option A: Docker (recommended)** — Run Claude inside a container. Build the image and configure:
-
-```bash
-docker build -f Dockerfile.claude -t automation-claude:latest .
-```
+**Option A: Docker (recommended)** — Run Claude inside a container. The isolation image is built automatically on first `./start.sh` if it doesn't exist. Just configure:
 
 ```yaml
 isolation:
@@ -391,6 +383,8 @@ isolation:
       - "~/.m2:/home/claude/.m2"
       - "~/.npm:/home/claude/.npm"
 ```
+
+To build or rebuild the image manually: `./docker.sh build`
 
 **Option B: Sandbox** — OS-level isolation via Seatbelt (macOS) or bubblewrap (Linux). Requires additional configuration in `~/.claude/settings.json` — see [Sandbox (OS-level isolation)](#sandbox-os-level-isolation) for setup and caveats.
 
@@ -457,11 +451,9 @@ The legacy `target:` (singular) format is still supported for backwards compatib
 ```
 .dockerignore            # Excludes host node_modules, .next, data/, work/ from Docker builds
 config.yaml.template     # Template for config.yaml — copy to config.yaml and customize
-Dockerfile               # Docker image for containerized deployment (full Claudomator runtime)
-Dockerfile.claude        # Docker image for isolation.mode: "docker" (Node.js, Java, Maven, Claude CLI)
+docker/                  # Docker build files (Dockerfile, Dockerfile.claude, entrypoint, setup script)
 docker-compose.yml       # Compose file for containerized deployment
-docker-setup.sh          # Credential extraction script for Docker deployment
-entrypoint.sh            # Container entrypoint (configures git, gh, Claude, starts dashboard)
+docker.sh                # Convenience wrapper for Docker operations (setup, build)
 config.yaml              # Local config (gitignored) — target repos, pipeline, and dashboard config
 start.sh / stop.sh       # Dashboard lifecycle scripts (bare metal)
 automation.db            # SQLite database (auto-created, or in data/ if data_dir is set)

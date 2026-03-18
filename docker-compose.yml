@@ -1,6 +1,8 @@
 services:
   claudomator:
-    build: .
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
     ports:
       - "3000:3000"
     volumes:
@@ -10,5 +12,5 @@ services:
       - ~/.m2:/root/.m2
       - ~/.npm:/root/.npm
     env_file:
-      - .env.docker
+      - docker/.env.docker
     restart: unless-stopped

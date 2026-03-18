@@ -29,7 +29,7 @@ COPY scripts/ ./scripts/
 COPY openspec/ ./openspec/
 COPY config.yaml.template ./config.yaml.template
 COPY start.sh stop.sh ./
-COPY entrypoint.sh ./entrypoint.sh
+COPY docker/entrypoint.sh ./entrypoint.sh
 RUN chmod +x entrypoint.sh start.sh stop.sh scripts/*.sh
 
 # Copy Claude skills if present
