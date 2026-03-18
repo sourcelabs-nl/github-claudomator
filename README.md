@@ -262,9 +262,11 @@ docker compose up -d
 # Dashboard at http://localhost:3000
 ```
 
-The container boundary provides isolation — Claude runs with `isolation: none` inside the container, which is safe because the container restricts filesystem and network access. No Seatbelt or sandbox configuration needed.
+The container boundary provides isolation — Claude runs with `isolation: none` inside the container, which is safe because the container restricts filesystem and network access. No Seatbelt or sandbox configuration needed. The dashboard detects that it's running inside Docker and suppresses the "no isolation" warning.
 
-**Data persistence:** `config.yaml`, `data/` (database + logs), and `work/` (git clones + worktrees) are mounted from the host and survive container restarts. To refresh credentials (e.g., expired tokens), re-run `docker-setup.sh` and restart the container.
+**Data persistence:** `config.yaml`, `data/` (database + logs), `work/` (git clones + worktrees), and `~/.m2` (Maven cache) are mounted from the host and survive container restarts. To refresh credentials (e.g., expired tokens), re-run `docker-setup.sh` and restart the container.
+
+**Conflict prevention:** A lock file (`data/.dashboard.lock`) prevents running the dashboard both locally and in Docker simultaneously. If one is already running, the other will refuse to start with a clear error message.
 
 ### Option B: Bare metal
 
@@ -420,6 +422,7 @@ The legacy `target:` (singular) format is still supported for backwards compatib
 ## Project Structure
 
 ```
+.dockerignore            # Excludes host node_modules, .next, data/, work/ from Docker builds
 config.yaml.template     # Template for config.yaml — copy to config.yaml and customize
 Dockerfile               # Docker image for containerized deployment (full Claudomator runtime)
 Dockerfile.claude        # Docker image for isolation.mode: "docker" (Node.js, Java, Maven, Claude CLI)

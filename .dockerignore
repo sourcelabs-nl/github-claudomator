@@ -1,0 +1,9 @@
+node_modules
+dashboard/node_modules
+dashboard/.next
+data/
+work/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store

@@ -51,6 +51,20 @@ fi
 
 # --- Isolation mode ---
 export ISOLATION_MODE=none
+export RUNNING_IN_DOCKER=true
+
+# --- Check for conflicting local dashboard ---
+LOCK_FILE="/app/data/.dashboard.lock"
+if [ -f "$LOCK_FILE" ]; then
+  LOCK_RUNNER=$(cat "$LOCK_FILE")
+  echo "ERROR: Dashboard is already running via $LOCK_RUNNER (lock: $LOCK_FILE)" >&2
+  echo "Stop it first before starting in Docker." >&2
+  exit 1
+fi
+
+# Write lock and remove on exit
+echo "docker" > "$LOCK_FILE"
+trap 'rm -f "$LOCK_FILE"' EXIT TERM INT
 
 # --- Start dashboard ---
 echo "Starting dashboard..."

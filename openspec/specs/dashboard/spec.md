@@ -611,6 +611,33 @@ The `start.sh` script SHALL launch `npx next dev` without piping through interme
 - **WHEN** `stop.sh` is run after `start.sh`
 - **THEN** no Next.js or node processes remain running on the dashboard port
 
+### Requirement: Prevent concurrent local and Docker dashboard
+The pipeline SHALL prevent running the dashboard both locally (via `start.sh`) and in Docker (via `docker compose`) simultaneously. A lock file at `data/.dashboard.lock` SHALL be used to coordinate between the two deployment modes.
+
+#### Scenario: Local start blocked by running Docker instance
+- **WHEN** `start.sh` runs and `data/.dashboard.lock` exists with content `docker`
+- **THEN** `start.sh` SHALL exit with an error message indicating the dashboard is already running via Docker
+
+#### Scenario: Docker start blocked by running local instance
+- **WHEN** `entrypoint.sh` runs and `data/.dashboard.lock` exists with content `local`
+- **THEN** `entrypoint.sh` SHALL exit with an error message indicating the dashboard is already running locally
+
+#### Scenario: Lock file created on start
+- **WHEN** `start.sh` starts the dashboard successfully
+- **THEN** it SHALL write `local` to `data/.dashboard.lock`
+
+#### Scenario: Docker lock file created on start
+- **WHEN** `entrypoint.sh` starts the dashboard successfully
+- **THEN** it SHALL write `docker` to `data/.dashboard.lock`
+
+#### Scenario: Lock file cleaned up on stop
+- **WHEN** `stop.sh` runs
+- **THEN** `data/.dashboard.lock` SHALL be removed
+
+#### Scenario: Docker lock file cleaned up on exit
+- **WHEN** the Docker container stops (EXIT, TERM, or INT signal)
+- **THEN** `data/.dashboard.lock` SHALL be removed via a trap handler
+
 ### Requirement: Database initialization
 The dashboard database initialization in `getDb()` SHALL replace all inline `ALTER TABLE` migration code and state-migration `UPDATE` statements with a single Drizzle `migrate()` call. The `CREATE TABLE IF NOT EXISTS` statements SHALL be removed from `db.ts` as they are now handled by the baseline migration. WAL mode and foreign key pragmas SHALL remain.
 

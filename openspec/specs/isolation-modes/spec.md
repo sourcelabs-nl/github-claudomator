@@ -77,9 +77,13 @@ The `/api/config` endpoint SHALL return an `isolation` field with the configured
 - **WHEN** isolation mode is `docker` and `docker info` fails
 - **THEN** the health check SHALL return `{ mode: "docker", healthy: false, warning: "Docker is not running" }`
 
-#### Scenario: None mode always warns
-- **WHEN** isolation mode is `none`
+#### Scenario: None mode warns on bare metal
+- **WHEN** isolation mode is `none` and `RUNNING_IN_DOCKER` is not set
 - **THEN** the health check SHALL return `{ mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access" }`
+
+#### Scenario: None mode healthy inside Docker container
+- **WHEN** isolation mode is `none` and `RUNNING_IN_DOCKER` is `true`
+- **THEN** the health check SHALL return `{ mode: "none", healthy: true }` because the container itself provides isolation
 
 #### Scenario: Dashboard displays warning banner
 - **WHEN** the isolation health check returns `healthy: false`
@@ -98,10 +102,35 @@ isolation:
       - "~/.npm:/root/.npm"
 ```
 
+#### Scenario: ISOLATION_MODE env var overrides config
+- **WHEN** the `ISOLATION_MODE` environment variable is set
+- **THEN** it SHALL take precedence over the `isolation.mode` value in `config.yaml`
+
 #### Scenario: Missing isolation section defaults to sandbox
-- **WHEN** `config.yaml` has no `isolation` section
+- **WHEN** `config.yaml` has no `isolation` section and no `ISOLATION_MODE` env var is set
 - **THEN** the pipeline SHALL behave as if `isolation.mode: "sandbox"` was set
 
 #### Scenario: Docker config parsed
 - **WHEN** `isolation.mode` is `docker`
 - **THEN** `isolation.docker.image` and `isolation.docker.cache_mounts` SHALL be available to `claude-stream.sh`
+
+### Requirement: Docker build excludes host-specific artifacts
+The project SHALL include a `.dockerignore` file that prevents host-built native modules and runtime data from being copied into the Docker image. This prevents architecture mismatches (e.g., macOS Mach-O binaries in a Linux container).
+
+#### Scenario: Host node_modules excluded from build
+- **WHEN** `docker build` runs
+- **THEN** `node_modules`, `dashboard/node_modules`, and `dashboard/.next` SHALL be excluded
+- **AND** the Dockerfile's `npm ci` builds native modules for the container's architecture
+
+#### Scenario: Runtime data excluded from build
+- **WHEN** `docker build` runs
+- **THEN** `data/`, `work/`, and `*.db*` files SHALL be excluded from the image
+- **AND** these directories are provided at runtime via volume mounts
+
+### Requirement: Docker Compose mounts Maven cache
+The `docker-compose.yml` SHALL mount the host's `~/.m2` directory into the container at `/root/.m2` so that Maven dependencies are shared and cached across container restarts.
+
+#### Scenario: Maven cache shared between host and container
+- **WHEN** the container runs via `docker compose up`
+- **THEN** `~/.m2` on the host is mounted at `/root/.m2` in the container
+- **AND** Maven builds inside the container reuse cached dependencies from the host

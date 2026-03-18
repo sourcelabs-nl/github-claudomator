@@ -80,7 +80,7 @@ export function getConfig(): AppConfig {
       };
     });
 
-    const rawMode = String(parsed.isolation?.mode ?? "sandbox");
+    const rawMode = String(process.env.ISOLATION_MODE ?? parsed.isolation?.mode ?? "sandbox");
     const isolationMode: IsolationMode = (rawMode === "docker" || rawMode === "none") ? rawMode : "sandbox";
 
     const projectRoot = path.join(process.cwd(), "..");
@@ -163,6 +163,10 @@ export function checkIsolationHealth(): IsolationHealth {
       }
     }
     case "none":
+      // When running inside a Docker container, the container itself provides isolation
+      if (process.env.RUNNING_IN_DOCKER === "true") {
+        return { mode: "none", healthy: true };
+      }
       return { mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator/blob/main/README.md#4-configure-isolation" };
   }
 }

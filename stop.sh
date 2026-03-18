@@ -5,6 +5,12 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PID_FILE="$SCRIPT_DIR/.dashboard.pid"
 PORT=$(grep '^\s*port:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
 PORT="${PORT:-3000}"
+DATA_DIR=$(grep '^\s*data_dir:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"') || true
+DATA_DIR="${DATA_DIR:-.}"
+if [[ "$DATA_DIR" != /* ]]; then
+  DATA_DIR="$SCRIPT_DIR/$DATA_DIR"
+fi
+LOCK_FILE="$DATA_DIR/.dashboard.lock"
 
 if [ -f "$PID_FILE" ]; then
   PID=$(cat "$PID_FILE")
@@ -25,3 +31,6 @@ if [ -n "$PORT_PIDS" ]; then
   echo "$PORT_PIDS" | xargs kill 2>/dev/null || true
   echo "Killed remaining process(es) on port $PORT"
 fi
+
+# Remove lock file
+rm -f "$LOCK_FILE"
