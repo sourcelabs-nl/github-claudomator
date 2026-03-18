@@ -1,15 +1,14 @@
 instance_id: "default"
 
 targets:
-  - repo: "sourcelabs-nl/sourcelabs-administration"
-    project_name: "Sourcelabs Administration"
+  - repo: "owner/repo-name"
+    project_name: "My Project"
     project_number: 4
     columns:
       ready: "Ready"
       in_progress: "In progress"
-  - repo: "sourcelabs-nl/github-claudomator"
-    project_name: "GitHub Claudometer"
-    project_number: 5
+  - repo: "owner/another-repo"
+    project_number: 7
     columns:
       ready: "Ready"
       in_progress: "In progress"
