@@ -7,7 +7,10 @@ let orphanCleanupDone = false;
 export async function GET() {
   if (!orphanCleanupDone) {
     orphanCleanupDone = true;
-    cleanupOrphanedContainers();
+    // Run asynchronously — don't block the first ticket response
+    setTimeout(() => {
+      try { cleanupOrphanedContainers(); } catch (err) { console.error("Orphan container cleanup failed:", err); }
+    }, 0);
   }
   recoverStuckTickets();
   const tickets = getAllTickets();

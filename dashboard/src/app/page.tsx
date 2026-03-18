@@ -919,6 +919,7 @@ function AnswerQuestionsDialog({ ticket, onSubmit, onClose, disabled }: {
 
 export default function Home() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [loading, setLoading] = useState(true);
   const [targets, setTargets] = useState<{ repo: string; projectName: string; projectNumber: number }[]>([]);
   const [instanceId, setInstanceId] = useState<string | null>(null);
   const [maxConcurrentPipelines, setMaxConcurrentPipelines] = useState<number | null>(null);
@@ -987,6 +988,7 @@ export default function Home() {
     ]);
     if (ticketsRes.ok) setTickets(await ticketsRes.json());
     if (notifRes.ok) setNotifications(await notifRes.json());
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -1009,8 +1011,9 @@ export default function Home() {
       if (data?.isolation) {
         setIsolationHealth(data.isolation);
       }
+      // Fetch tickets after config is loaded so project header renders first
+      fetchData();
     });
-    fetchData();
     const interval = setInterval(fetchData, 5000);
     return () => clearInterval(interval);
   }, [fetchData]);
@@ -1831,7 +1834,11 @@ export default function Home() {
               </Popover.Portal>
             </Popover.Root>
           </div>
-          {tickets.length === 0 ? (
+          {loading ? (
+            <div className="flex items-center gap-2 text-gray-400 dark:text-gray-500">
+              <Spinner /> Loading tickets...
+            </div>
+          ) : tickets.length === 0 ? (
             <p className="text-gray-400 dark:text-gray-500">No tickets yet. Click the refresh button to import issues from GitHub.</p>
           ) : (
             <div className="space-y-2">
