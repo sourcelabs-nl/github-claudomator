@@ -92,6 +92,9 @@ SANDBOX_HINT="IMPORTANT: You are running inside a sandbox. NEVER attempt to disa
 PROMPT="${SANDBOX_HINT}${ENV_HINT}${PROMPT}"
 
 echo "--- [$(date '+%Y-%m-%d %H:%M:%S')] Claude run started ---" >&2
+if [ -n "${USER_INSTRUCTIONS:-}" ]; then
+  echo "--- User instructions: ${USER_INSTRUCTIONS} ---" >&2
+fi
 
 FINAL_RESULT=""
 STREAMED_TEXT=""

@@ -107,13 +107,14 @@ fi
 
 QUALITY_CHECKS="Before implementing anything: 1) Check for project-specific code quality rules. Look in: build config files (pom.xml for Maven plugins like ktlint-maven-plugin, checkstyle, spotless; build.gradle for similar), standalone config files (.editorconfig, .eslintrc, .prettierrc, ktlint configs), and CI/CD workflows (.github/workflows/, Makefile). Run any lint/format check commands you find (e.g. 'mvn ktlint:check', 'mvn checkstyle:check', 'npm run lint') to understand the current rules and ensure they pass. Note which tools are enforced. 2) Run all existing tests (unit tests, integration tests) and make sure they pass. Note the results."
 QUALITY_SUFFIX="After completing all changes: 1) Run the full test suite again and ensure all tests still pass. 2) Run ALL lint/format checks you identified earlier and fix every violation. This is critical — the build WILL fail if lint checks don't pass. Fix any test or lint failures before finishing. CRITICAL: You MUST NOT finish with broken tests or non-compiling code. If tests fail or the code does not compile, keep fixing until everything passes. Do not stop and report success while there are compilation errors or test failures — iterate until the build is fully green."
+DIRECT_QUALITY_SUFFIX="After completing all changes: If you changed application code (source files, not just config/docs), run the project's compile, test, and lint commands as described in CLAUDE.md or the build config. Fix any failures you introduced. If no application code was changed, skip these checks."
 
 if [ "$DIRECT_IMPL" = true ]; then
-  PROMPT="${INSTRUCTIONS_BLOCK}${QUALITY_CHECKS} Then implement the following change. Do NOT expand scope beyond what is described.
+  PROMPT="${INSTRUCTIONS_BLOCK}Implement the following change. Do NOT expand scope beyond what is described.
 
 ${ASSESSMENT_SUMMARY}
 
-${QUALITY_SUFFIX}"
+${DIRECT_QUALITY_SUFFIX}"
 else
   PROMPT="${INSTRUCTIONS_BLOCK}${QUALITY_CHECKS} Then proceed with: /openspec-apply-change ${CHANGE_NAME} — ${QUALITY_SUFFIX}"
 fi
@@ -121,7 +122,7 @@ MAX_IMPL_ATTEMPTS=$(grep 'max_impl_attempts:' "$PROJECT_ROOT/config.yaml" | head
 MAX_IMPL_ATTEMPTS="${MAX_IMPL_ATTEMPTS:-3}"
 for impl_attempt in $(seq 1 $MAX_IMPL_ATTEMPTS); do
   echo "Starting Claude Code implementation (attempt ${impl_attempt}/${MAX_IMPL_ATTEMPTS})..." >&2
-  RESULT=$(cd "$WORKTREE_DIR" && "$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
+  RESULT=$(cd "$WORKTREE_DIR" && USER_INSTRUCTIONS="$INSTRUCTIONS" "$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
   echo "Implementation finished (attempt ${impl_attempt}/${MAX_IMPL_ATTEMPTS})." >&2
 
   # Check if any files were changed — if so, implementation produced output

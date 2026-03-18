@@ -701,8 +701,9 @@ function ClarificationSection({ questions, feedback, isBlocker }: { questions: s
   );
 }
 
-function ImplementDialog({ title, onSubmit, onClose }: {
+function ImplementDialog({ title, notice, onSubmit, onClose }: {
   title: string;
+  notice?: string;
   onSubmit: (instructions?: string) => void;
   onClose: () => void;
 }) {
@@ -719,6 +720,12 @@ function ImplementDialog({ title, onSubmit, onClose }: {
           <button onClick={onClose} className="text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 text-xl leading-none">&times;</button>
         </div>
         <div className="px-5 py-4 space-y-3">
+          {notice && (
+            <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 text-sm text-amber-800 dark:text-amber-200">
+              <span className="shrink-0 mt-0.5">&#9888;</span>
+              <span>{notice}</span>
+            </div>
+          )}
           <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
             Instructions <span className="font-normal text-gray-400">(optional)</span>
           </label>
@@ -749,11 +756,12 @@ function ImplementDialog({ title, onSubmit, onClose }: {
   );
 }
 
-function InstructDialog({ title, consequence, onSubmit, onClose }: {
+function InstructDialog({ title, consequence, onSubmit, onClose, required = true }: {
   title: string;
   consequence: string;
   onSubmit: (instructions: string) => void;
   onClose: () => void;
+  required?: boolean;
 }) {
   const [instructions, setInstructions] = useState("");
 
@@ -774,7 +782,7 @@ function InstructDialog({ title, consequence, onSubmit, onClose }: {
           <textarea
             value={instructions}
             onChange={(e) => setInstructions(e.target.value)}
-            placeholder="Tell Claude what to focus on or correct..."
+            placeholder={required ? "Tell Claude what to focus on or correct..." : "Optional: tell Claude what to focus on or correct..."}
             rows={4}
             autoFocus
             className="w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-sm text-gray-800 dark:text-gray-200 p-3 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
@@ -792,7 +800,7 @@ function InstructDialog({ title, consequence, onSubmit, onClose }: {
           </button>
           <button
             onClick={() => onSubmit(instructions.trim())}
-            disabled={!instructions.trim()}
+            disabled={required && !instructions.trim()}
             className="px-4 py-2 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg transition-colors"
           >
             Run
@@ -922,7 +930,7 @@ export default function Home() {
 
   const [actionInProgress, setActionInProgress] = useState<{ id: number; action: string } | null>(null);
   const [feedbackDialogTicket, setFeedbackDialogTicket] = useState<Ticket | null>(null);
-  const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry" } | null>(null);
+  const [implementDialogTicket, setImplementDialogTicket] = useState<{ id: number; title: string; action: "approve" | "retry"; notice?: string } | null>(null);
   const [instructDialogTicket, setInstructDialogTicket] = useState<{ ticket: Ticket; mode: "instruct" | "restart"; stage: string } | null>(null);
   const [maximizedTicketId, setMaximizedTicketId] = useState<number | null>(null);
   const [hiddenStates, setHiddenStates] = useState<Set<string>>(new Set(["dismissed", "archived", "unavailable"]));
@@ -1145,8 +1153,10 @@ export default function Home() {
               <button
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (isOpenSpec && !window.confirm("OpenSpec is available but no plan has been created. Implementing directly will skip structured specification, verification, and archiving. Continue without planning?")) return;
-                  setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve" });
+                  const notice = isOpenSpec
+                    ? "OpenSpec is available but no plan has been created. Implementing directly will skip structured specification, verification, and archiving."
+                    : undefined;
+                  setImplementDialogTicket({ id: ticket.id, title: "Implement", action: "approve", notice });
                 }}
                 disabled={isAnyAction(ticket.id)}
                 className={`${btnClass} ${!recommendOpenSpec ? "bg-green-600 hover:bg-green-700 ring-2 ring-green-400" : "bg-green-500 hover:bg-green-600"}`}
@@ -2040,6 +2050,7 @@ export default function Home() {
           <InstructDialog
             title={title}
             consequence={consequence}
+            required={isInPlace}
             onSubmit={(instructions) => {
               if (isInPlace) {
                 handleInstructInPlace(ticket.id, instructions);
@@ -2055,6 +2066,7 @@ export default function Home() {
       {implementDialogTicket && (
         <ImplementDialog
           title={implementDialogTicket.title}
+          notice={implementDialogTicket.notice}
           onSubmit={(instructions) => {
             if (implementDialogTicket.action === "approve") {
               handleApprove(implementDialogTicket.id, instructions);

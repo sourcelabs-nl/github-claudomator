@@ -29,7 +29,11 @@ export async function POST(req: NextRequest) {
   addNotification(ticket.id, "implementing", `${directImplement ? "Direct implementation" : "Implementation"} started for #${ticket.issue_number}`);
 
   const target = getTargetForRepo(ticket.repo);
-  appendStageDivider(ticket.id, "Implementation");
+  if (instructions?.trim()) {
+    appendStageDivider(ticket.id, `Implementation: "${instructions.trim()}"`);
+  } else {
+    appendStageDivider(ticket.id, "Implementation");
+  }
 
   // Move to "In Progress" on the project board
   moveToInProgress(target.repo, target.project_number, ticket.issue_number, target.columns.in_progress, ticket.id, "implementing");
