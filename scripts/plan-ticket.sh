@@ -19,6 +19,8 @@ ensure_repo_cloned
 
 # Derive names
 derive_names
+export DOCKER_CONTAINER_NAME
+DOCKER_CONTAINER_NAME=$(docker_container_name)
 
 cd "$WORK_DIR"
 

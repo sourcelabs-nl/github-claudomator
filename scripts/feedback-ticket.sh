@@ -15,6 +15,8 @@ source "$SCRIPT_DIR/common.sh"
 
 resolve_repo_name
 derive_names
+export DOCKER_CONTAINER_NAME
+DOCKER_CONTAINER_NAME=$(docker_container_name)
 WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
 
 # The worktree must already exist — feedback only makes sense on an active ticket

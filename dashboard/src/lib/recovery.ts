@@ -1,6 +1,8 @@
-import { getTicketsByStates, getLastTicketLogTime, getTicketLogsByStream, updateTicketState, addNotification } from "./db";
+import { execSync } from "child_process";
+import { getTicketsByStates, getLastTicketLogTime, getTicketLogsByStream, updateTicketState, addNotification, getAllTickets } from "./db";
 import type { Ticket, TicketState } from "./db";
 import { isRunning } from "./runner";
+import { getConfig } from "./config";
 
 const ACTIVE_STATES: TicketState[] = ["implementing", "planning", "assessing"];
 const STALE_THRESHOLD_MS = 10 * 60 * 1000; // 10 minutes with no log activity
@@ -110,5 +112,41 @@ function recoverAssessing(ticket: Ticket, result: Record<string, unknown>): void
     const summary = (result.summary as string) ?? "";
     updateTicketState(ticket.id, "assessed", { assessment_summary: summary });
     addNotification(ticket.id, "assessed", `Recovered: ticket #${ticket.issue_number} assessed and ready`);
+  }
+}
+
+const WORKTREE_STATES: TicketState[] = ["planning", "plan_ready", "approved", "implementing", "implemented"];
+
+/** Remove Docker containers matching the automation-* naming convention that don't belong to active tickets. */
+export function cleanupOrphanedContainers(): void {
+  const { isolation } = getConfig();
+  if (isolation.mode !== "docker") return;
+
+  try {
+    const output = execSync('docker ps -a --filter "name=automation-" --format "{{.Names}}"', {
+      encoding: "utf-8",
+      timeout: 5000,
+      stdio: ["pipe", "pipe", "pipe"],
+    }).trim();
+    if (!output) return;
+
+    const containers = output.split("\n");
+    const tickets = getAllTickets();
+    const activeIssueNumbers = new Set(
+      tickets.filter((t) => WORKTREE_STATES.includes(t.state as TicketState)).map((t) => t.issue_number),
+    );
+
+    for (const name of containers) {
+      // Extract issue number from container name: automation-issue-42-...
+      const match = name.match(/^automation-issue-(\d+)-/);
+      if (!match) continue;
+      const issueNumber = parseInt(match[1], 10);
+      if (!activeIssueNumbers.has(issueNumber)) {
+        console.log(`Removing orphaned Docker container: ${name}`);
+        execSync(`docker rm -f ${name}`, { encoding: "utf-8", timeout: 5000, stdio: "pipe" });
+      }
+    }
+  } catch (err) {
+    console.error("Failed to clean up orphaned Docker containers:", err);
   }
 }

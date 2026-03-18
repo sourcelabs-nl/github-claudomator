@@ -23,6 +23,22 @@ derive_names() {
   WORKTREE_DIR="$PROJECT_ROOT/work/worktrees/${CHANGE_NAME}"
 }
 
+# Derive the Docker container name for this ticket's worktree steps.
+# Requires: CHANGE_NAME (from derive_names)
+# Returns: the container name on stdout
+docker_container_name() {
+  echo "automation-${CHANGE_NAME}"
+}
+
+# Remove the persistent Docker container for this ticket.
+# Safe to call even if no container exists or Docker is not available.
+# Requires: CHANGE_NAME (from derive_names)
+remove_docker_container() {
+  local name
+  name=$(docker_container_name)
+  docker rm -f "$name" 2>/dev/null || true
+}
+
 # Ensure the worktree has PostToolUse hooks for dashboard log streaming.
 # Uses host.docker.internal when running in Docker isolation mode.
 # Must be called after WORKTREE_DIR is set.

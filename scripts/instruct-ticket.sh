@@ -15,6 +15,8 @@ source "$SCRIPT_DIR/common.sh"
 
 resolve_repo_name
 derive_names
+export DOCKER_CONTAINER_NAME
+DOCKER_CONTAINER_NAME=$(docker_container_name)
 
 # Validate worktree exists
 if [ ! -d "$WORKTREE_DIR" ]; then

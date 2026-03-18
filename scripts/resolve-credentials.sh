@@ -2,8 +2,12 @@
 # Resolve Claude Code credentials for Docker containers.
 # Extracts OAuth tokens from macOS Keychain or Linux credentials file.
 #
-# Sets: DOCKER_CREDS_FILE (path to temp file, empty if using API key or not found)
-# Appends to: DOCKER_ARGS array
+# When DOCKER_CONTAINER_NAME is set (persistent container mode), uses a stable
+# credentials file at $WORKTREE_DIR/.docker-creds.json instead of mktemp.
+# This allows credential refresh between docker exec calls.
+#
+# Sets: DOCKER_CREDS_FILE (path to creds file, empty if using API key or not found)
+# Appends to: DOCKER_ARGS array (only in ephemeral mode)
 #
 # Must be sourced, not executed: source resolve-credentials.sh
 
@@ -19,7 +23,13 @@ else
     CREDS=$(cat "$HOME/.claude/.credentials.json" 2>/dev/null) || true
   fi
   if [ -n "$CREDS" ]; then
-    DOCKER_CREDS_FILE=$(mktemp)
+    if [ -n "${DOCKER_CONTAINER_NAME:-}" ] && [ -n "${WORKTREE_DIR:-}" ]; then
+      # Persistent container: use stable path in worktree dir
+      DOCKER_CREDS_FILE="$WORKTREE_DIR/.docker-creds.json"
+    else
+      # Ephemeral container: use temp file
+      DOCKER_CREDS_FILE=$(mktemp)
+    fi
     echo "$CREDS" > "$DOCKER_CREDS_FILE"
     chmod 600 "$DOCKER_CREDS_FILE"
     DOCKER_ARGS+=(-v "$DOCKER_CREDS_FILE:/root/.claude/.credentials.json:ro")

@@ -13,6 +13,9 @@ resolve_repo_name
 derive_names
 WORK_DIR="$PROJECT_ROOT/work/$REPO_NAME"
 
+# Remove persistent Docker container (safe no-op if not using Docker or container doesn't exist)
+remove_docker_container
+
 # Remove worktree
 if [ -d "$WORKTREE_DIR" ]; then
   echo "Removing worktree ${WORKTREE_DIR}..." >&2
