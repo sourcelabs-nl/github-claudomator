@@ -12,3 +12,4 @@ dashboard/tsconfig.tsbuildinfo
 .dashboard.pid
 dashboard.log
 npm-debug.log
+/config.yaml

@@ -226,7 +226,13 @@ cd dashboard && npm install
 
 ### 2. Configure target repo
 
-Edit `config.yaml`:
+Copy the template and edit your local config:
+
+```bash
+cp config.yaml.template config.yaml
+```
+
+Then edit `config.yaml`:
 
 ```yaml
 targets:
@@ -313,7 +319,8 @@ Stop with:
 ## Project Structure
 
 ```
-config.yaml              # Target repos, pipeline, and dashboard config
+config.yaml.template     # Template for config.yaml — copy to config.yaml and customize
+config.yaml              # Local config (gitignored) — target repos, pipeline, and dashboard config
 start.sh / stop.sh       # Dashboard lifecycle scripts
 automation.db            # SQLite database (auto-created)
 dashboard/               # Next.js dashboard — UI, API routes, and lib modules
