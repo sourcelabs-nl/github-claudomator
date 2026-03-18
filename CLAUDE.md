@@ -1,5 +1,7 @@
 # Automation Pipeline
 
+See [README.md](README.md) for full architecture documentation, setup instructions, and configuration reference.
+
 ## Dashboard Server
 
 Start and stop the dashboard using the scripts in the project root:
@@ -11,32 +13,15 @@ Start and stop the dashboard using the scripts in the project root:
 
 Never start the server with `npm run dev` directly — always use `./start.sh` so the PID is tracked and `./stop.sh` can cleanly shut it down.
 
+For Docker deployment, use `docker compose up -d` instead. See README.md for details.
+
 ## MANDATORY: Headless Claude Code Invocation
 
-All `claude -p` invocations in pipeline scripts MUST use `--dangerously-skip-permissions`. This is required for headless mode to work without interactive permission prompts.
-
-```bash
-claude -p "<prompt>" --dangerously-skip-permissions
-```
-
-This applies to ALL scripts:
-- `scripts/assess-ticket.sh`
-- `scripts/plan-ticket.sh`
-- `scripts/implement-ticket.sh`
-
-Never invoke `claude -p` without `--dangerously-skip-permissions` — it will hang waiting for user input.
+All `claude -p` invocations in pipeline scripts MUST use `--dangerously-skip-permissions`. This is required for headless mode to work without interactive permission prompts. Never invoke `claude -p` without it — it will hang waiting for user input.
 
 ## MANDATORY: Isolation
 
-`--dangerously-skip-permissions` SHOULD be used with isolation enabled. The isolation mode is configured in `config.yaml` under `isolation.mode`:
-
-- **`sandbox`** (default): OS-level isolation via Seatbelt (macOS) or bubblewrap (Linux). Requires `sandbox.enabled = true` in `~/.claude/settings.json`.
-- **`docker`**: Runs Claude inside a Docker container. Build the image with `docker build -f Dockerfile.claude -t automation-claude:latest .`
-- **`none`**: No isolation. The dashboard will show a warning banner.
-
-Without isolation, `--dangerously-skip-permissions` gives Claude unrestricted access to the filesystem and network. The dashboard displays a persistent warning when no effective isolation is detected.
-
-Isolation env vars (`ISOLATION_MODE`, `DOCKER_IMAGE`, `DOCKER_CACHE_MOUNTS`) are passed from the dashboard to pipeline scripts via `runner.ts` and consumed by `claude-stream.sh`.
+`--dangerously-skip-permissions` SHOULD be used with isolation enabled. Three modes are available: `sandbox`, `docker`, `none` — configured in `config.yaml` under `isolation.mode`. See README.md for setup instructions and trade-offs.
 
 ## MANDATORY: Destructive Actions Require User Consent
 
@@ -66,6 +51,7 @@ When adding new code, reuse existing helpers instead of duplicating logic. Key h
 - **Route helpers** (`lib/route-helpers.ts`): Use `parseTicketRequest(req)` for the standard id-validation + ticket-lookup boilerplate. Use `fetchIssueOrError(repo, issueNumber)` instead of wrapping `fetchIssue` in a try/catch that returns a NextResponse.
 - **GitHub comment helpers** (`lib/github.ts`): Use `safePostComment`, `safeUpdateComment`, and `postOrUpdateComment` instead of wrapping `postIssueComment`/`updateIssueComment` in try/catch blocks. Use `feedbackCommentBody()` to build the standard feedback comment body.
 - **Worktree cleanup** (`lib/runner.ts`): Use `cleanupWorktree()` instead of inlining `runScript("restart-ticket.sh", ...)` with a try/catch.
+- **Docker container cleanup** (`lib/runner.ts`): Use `stopDockerContainer()` to remove a ticket's isolation container (called automatically on interrupt, dismiss, restart, and archive).
 - **Assessment helpers** (`lib/assessment.ts`): Use `assessmentScriptArgs(issue)` to build args for `assess-ticket.sh`. Use `validateAssessmentStatus(assessment)` instead of inlining the status check. `formatAssessmentSummary` and `formatAssessmentComment` share a common `formatAssessmentBody` builder — extend that if new sections are needed.
 - **Planning helpers** (`lib/planning.ts`): Use `formatScriptErrorDetail(result)` to format script stderr/stdout/exitCode into a readable error string.
 
