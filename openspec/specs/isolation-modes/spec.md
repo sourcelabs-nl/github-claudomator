@@ -127,10 +127,15 @@ The project SHALL include a `.dockerignore` file that prevents host-built native
 - **THEN** `data/`, `work/`, and `*.db*` files SHALL be excluded from the image
 - **AND** these directories are provided at runtime via volume mounts
 
-### Requirement: Docker Compose mounts Maven cache
-The `docker-compose.yml` SHALL mount the host's `~/.m2` directory into the container at `/root/.m2` so that Maven dependencies are shared and cached across container restarts.
+### Requirement: Docker Compose mounts build tool caches
+The `docker-compose.yml` SHALL mount the host's build tool cache directories into the container so that dependencies are shared and cached across container restarts.
 
 #### Scenario: Maven cache shared between host and container
 - **WHEN** the container runs via `docker compose up`
 - **THEN** `~/.m2` on the host is mounted at `/root/.m2` in the container
 - **AND** Maven builds inside the container reuse cached dependencies from the host
+
+#### Scenario: npm cache shared between host and container
+- **WHEN** the container runs via `docker compose up`
+- **THEN** `~/.npm` on the host is mounted at `/root/.npm` in the container
+- **AND** npm installs inside the container reuse cached packages from the host
