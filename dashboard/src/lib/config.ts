@@ -25,6 +25,7 @@ export interface IsolationConfig {
 
 export interface AppConfig {
   instance_id: string;
+  data_dir: string;
   targets: Target[];
   pipeline: {
     max_concurrent_pipelines: number;
@@ -34,6 +35,10 @@ export interface AppConfig {
   isolation: IsolationConfig;
   dashboard: {
     port: number;
+  };
+  git?: {
+    user_name?: string;
+    user_email?: string;
   };
 }
 
@@ -78,9 +83,29 @@ export function getConfig(): AppConfig {
     const rawMode = String(parsed.isolation?.mode ?? "sandbox");
     const isolationMode: IsolationMode = (rawMode === "docker" || rawMode === "none") ? rawMode : "sandbox";
 
+    const projectRoot = path.join(process.cwd(), "..");
+    const rawDataDir = String(parsed.data_dir ?? ".");
+    const dataDir = path.isAbsolute(rawDataDir)
+      ? rawDataDir
+      : path.resolve(projectRoot, rawDataDir);
+
+    // Auto-create data directory if it doesn't exist
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true });
+    }
+
+    const gitConfig = parsed.git
+      ? {
+          user_name: parsed.git.user_name ? String(parsed.git.user_name) : undefined,
+          user_email: parsed.git.user_email ? String(parsed.git.user_email) : undefined,
+        }
+      : undefined;
+
     _config = {
       instance_id: String(instanceId),
+      data_dir: dataDir,
       targets,
+      git: gitConfig,
       pipeline: {
         max_concurrent_pipelines: Number(parsed.pipeline?.max_concurrent_pipelines ?? 3),
         max_impl_attempts: Number(parsed.pipeline?.max_impl_attempts ?? 3),
@@ -126,7 +151,7 @@ export function checkIsolationHealth(): IsolationHealth {
       } catch (err) {
         console.error("Failed to read sandbox settings:", err);
       }
-      return { mode: "sandbox", healthy: false, warning: "Sandbox not enabled in ~/.claude/settings.json", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator#isolation" };
+      return { mode: "sandbox", healthy: false, warning: "Sandbox not enabled in ~/.claude/settings.json", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator/blob/main/README.md#4-configure-isolation" };
     }
     case "docker": {
       try {
@@ -134,11 +159,11 @@ export function checkIsolationHealth(): IsolationHealth {
         return { mode: "docker", healthy: true };
       } catch (err) {
         console.error("Docker health check failed:", err);
-        return { mode: "docker", healthy: false, warning: "Docker is not running", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator#isolation" };
+        return { mode: "docker", healthy: false, warning: "Docker is not running", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator/blob/main/README.md#4-configure-isolation" };
       }
     }
     case "none":
-      return { mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator#isolation" };
+      return { mode: "none", healthy: false, warning: "No isolation configured — Claude runs with unrestricted access", helpUrl: "https://github.com/sourcelabs-nl/github-claudomator/blob/main/README.md#4-configure-isolation" };
   }
 }
 

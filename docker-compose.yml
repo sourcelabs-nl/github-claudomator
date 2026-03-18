@@ -1,0 +1,12 @@
+services:
+  claudomator:
+    build: .
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data:/app/data
+      - ./work:/app/work
+    env_file:
+      - .env.docker
+    restart: unless-stopped

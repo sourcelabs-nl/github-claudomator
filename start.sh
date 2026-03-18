@@ -3,9 +3,17 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PID_FILE="$SCRIPT_DIR/.dashboard.pid"
-LOG_FILE="$SCRIPT_DIR/dashboard.log"
 PORT=$(grep '^\s*port:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
 PORT="${PORT:-3000}"
+
+# Resolve data directory from config (default: project root)
+DATA_DIR=$(grep '^\s*data_dir:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
+DATA_DIR="${DATA_DIR:-.}"
+if [[ "$DATA_DIR" != /* ]]; then
+  DATA_DIR="$SCRIPT_DIR/$DATA_DIR"
+fi
+mkdir -p "$DATA_DIR"
+LOG_FILE="$DATA_DIR/dashboard.log"
 
 # Stop any existing instance first
 "$SCRIPT_DIR/stop.sh"

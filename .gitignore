@@ -13,3 +13,6 @@ dashboard/tsconfig.tsbuildinfo
 dashboard.log
 npm-debug.log
 /config.yaml
+data/
+.docker-creds.json
+.env.docker

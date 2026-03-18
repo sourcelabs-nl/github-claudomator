@@ -233,7 +233,44 @@ In sandbox mode, the sandbox bypass prohibition is centrally enforced by `claude
 - **OpenSpec skills** — `/openspec-ff-change`, `/openspec-apply-change`, `/openspec-verify-change`, and `/openspec-archive-change` are Claude Code skills that enforce a structured artifact workflow (proposal → design → specs → tasks → implementation → verification → archive). Skills are automatically provisioned from the automation repo into worktrees before use, so target repos don't need to have them committed
 - **GitHub issue feedback loop** — the pipeline posts its findings back to GitHub issues as comments at every stage: clarification questions (as checklists), assessment summaries, plan-ready notifications with PR links, and implementation completion notices. This keeps the issue as the single source of truth and allows team members to follow progress without accessing the dashboard
 
-## Prerequisites
+## Setup
+
+### Option A: Docker (recommended)
+
+The fastest way to get started. Requires only [Docker](https://www.docker.com/) and [GitHub CLI](https://cli.github.com/) on the host.
+
+**1. Configure target repo**
+
+```bash
+cp config.yaml.template config.yaml
+```
+
+Edit `config.yaml` with your repo and project board details (see [Configuration reference](#configuration-reference) below).
+
+**2. Extract credentials**
+
+```bash
+./docker-setup.sh
+```
+
+This extracts your GitHub token, Claude credentials, and git identity from the host and writes them to `.env.docker`. It fails fast with clear error messages if anything is missing.
+
+**3. Start**
+
+```bash
+docker compose up -d
+# Dashboard at http://localhost:3000
+```
+
+The container boundary provides isolation — Claude runs with `isolation: none` inside the container, which is safe because the container restricts filesystem and network access. No Seatbelt or sandbox configuration needed.
+
+**Data persistence:** `config.yaml`, `data/` (database + logs), and `work/` (git clones + worktrees) are mounted from the host and survive container restarts. To refresh credentials (e.g., expired tokens), re-run `docker-setup.sh` and restart the container.
+
+### Option B: Bare metal
+
+For more control or when Docker isn't available.
+
+**Prerequisites:**
 
 - [Node.js](https://nodejs.org/) (v18+)
 - [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (`claude` command available)
@@ -241,50 +278,21 @@ In sandbox mode, the sandbox bypass prohibition is centrally enforced by `claude
 - `jq` (for JSON parsing in scripts)
 - [Docker](https://www.docker.com/) (only if using `isolation.mode: "docker"`)
 
-## Setup
-
-### 1. Install dependencies
+**1. Install dependencies**
 
 ```bash
 cd dashboard && npm install
 ```
 
-### 2. Configure target repo
-
-Copy the template and edit your local config:
+**2. Configure target repo**
 
 ```bash
 cp config.yaml.template config.yaml
 ```
 
-Then edit `config.yaml`:
+Edit `config.yaml` with your repo and project board details (see [Configuration reference](#configuration-reference) below).
 
-```yaml
-targets:
-  - repo: "owner/repo-name"
-    project_name: "My Project"      # optional, falls back to repo name
-    project_number: 4
-    columns:
-      ready: "Ready"
-      in_progress: "In progress"
-  - repo: "owner/another-repo"      # multiple targets supported
-    project_number: 7
-    columns:
-      ready: "Ready"
-      in_progress: "In progress"
-
-pipeline:
-  max_concurrent_pipelines: 3
-  max_impl_attempts: 3
-  max_verify_attempts: 2
-
-dashboard:
-  port: 3000
-```
-
-The legacy `target:` (singular) format is still supported for backwards compatibility.
-
-### 3. Configure GitHub CLI token
+**3. Configure GitHub CLI token**
 
 The `gh` CLI needs the `project` scope (write access) to move tickets on the project board. If your token only has `read:project`, the board moves will fail silently.
 
@@ -302,7 +310,7 @@ gh auth status
 
 Required scopes: `repo`, `project`, `read:org`.
 
-### 4. Configure isolation
+**4. Configure isolation**
 
 Claude Code runs with `--dangerously-skip-permissions` for headless operation. Configure an isolation mode in `config.yaml` to limit what Claude can do:
 
@@ -352,7 +360,9 @@ isolation:
       - "~/.npm:/root/.npm"
 ```
 
-The container gets the worktree bind-mounted and `ANTHROPIC_API_KEY` passed through. Tools (Node.js, Java, Maven) are pre-installed on PATH — no sandbox PATH hacks needed.
+The container gets the worktree bind-mounted and credentials passed through automatically. If `ANTHROPIC_API_KEY` is set, it's forwarded as an env var. Otherwise, OAuth credentials (Claude Max subscription) are extracted from the macOS Keychain or `~/.claude/.credentials.json` and mounted into the container. Tools (Node.js, Java, Maven) are pre-installed on PATH — no sandbox PATH hacks needed.
+
+Docker containers are **reused across pipeline steps** for the same ticket. The first worktree step (planning) creates a persistent named container, and subsequent steps (implementation, verification, archive) exec into it. This preserves in-container state (installed dependencies, tool caches) between steps. Containers are automatically cleaned up on dismiss, restart, or archive, and orphaned containers are removed on dashboard startup.
 
 **Option C: None** — No isolation. Claude runs directly on the host with unrestricted access. The dashboard will show a persistent warning banner.
 
@@ -361,7 +371,7 @@ isolation:
   mode: "none"
 ```
 
-### 5. Start the dashboard
+**5. Start the dashboard**
 
 ```bash
 ./start.sh
@@ -374,14 +384,51 @@ Stop with:
 ./stop.sh
 ```
 
+### Configuration reference
+
+```yaml
+instance_id: "my-instance"
+
+# data_dir: "data"          # where automation.db and dashboard.log are stored (default: ".")
+
+targets:
+  - repo: "owner/repo-name"
+    project_name: "My Project"      # optional, falls back to repo name
+    project_number: 4
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
+
+pipeline:
+  max_concurrent_pipelines: 3
+  max_impl_attempts: 3
+  max_verify_attempts: 2
+
+isolation:
+  mode: "sandbox"            # "sandbox" | "docker" | "none"
+
+# git:                       # optional: override git identity for commits
+#   user_name: "Claudomator"
+#   user_email: "bot@example.com"
+
+dashboard:
+  port: 3000
+```
+
+The legacy `target:` (singular) format is still supported for backwards compatibility.
+
 ## Project Structure
 
 ```
 config.yaml.template     # Template for config.yaml — copy to config.yaml and customize
+Dockerfile               # Docker image for containerized deployment (full Claudomator runtime)
 Dockerfile.claude        # Docker image for isolation.mode: "docker" (Node.js, Java, Maven, Claude CLI)
+docker-compose.yml       # Compose file for containerized deployment
+docker-setup.sh          # Credential extraction script for Docker deployment
+entrypoint.sh            # Container entrypoint (configures git, gh, Claude, starts dashboard)
 config.yaml              # Local config (gitignored) — target repos, pipeline, and dashboard config
-start.sh / stop.sh       # Dashboard lifecycle scripts
-automation.db            # SQLite database (auto-created)
+start.sh / stop.sh       # Dashboard lifecycle scripts (bare metal)
+automation.db            # SQLite database (auto-created, or in data/ if data_dir is set)
 dashboard/               # Next.js dashboard — UI, API routes, and lib modules
   src/lib/schema.ts      #   Drizzle ORM schema (source of truth for DB structure)
   src/lib/db.ts          #   Database access layer (Drizzle query builder)

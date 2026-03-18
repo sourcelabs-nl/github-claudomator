@@ -4,15 +4,16 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { eq, and, desc, asc, gt, inArray, sql, type InferSelectModel } from "drizzle-orm";
 import path from "path";
 import { tickets, notifications, ticketLogs } from "./schema";
+import { getConfig } from "./config";
 
-const DB_PATH = path.join(process.cwd(), "..", "automation.db");
 const MIGRATIONS_FOLDER = path.join(process.cwd(), "drizzle");
 
 let _db: BetterSQLite3Database | null = null;
 
 export function getDb(): BetterSQLite3Database {
   if (!_db) {
-    const sqlite = new Database(DB_PATH);
+    const dbPath = path.join(getConfig().data_dir, "automation.db");
+    const sqlite = new Database(dbPath);
     sqlite.pragma("journal_mode = WAL");
     sqlite.pragma("foreign_keys = ON");
 
