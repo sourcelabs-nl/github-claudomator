@@ -304,6 +304,12 @@ Edit `config.yaml` with your repo and project board details (see [Configuration 
 
 This extracts your GitHub token, Claude credentials, and git identity from the host and writes them to `.env.docker`. It fails fast with clear error messages if anything is missing.
 
+Your `gh` token needs the `project` scope (write access) to move tickets on the project board. If you only have `read:project`, add it:
+
+```bash
+gh auth refresh -s project
+```
+
 **3. Start**
 
 ```bash
