@@ -7,7 +7,7 @@ PORT=$(grep '^\s*port:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{
 PORT="${PORT:-3000}"
 
 # Resolve data directory from config (default: project root)
-DATA_DIR=$(grep '^\s*data_dir:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
+DATA_DIR=$(grep '^\s*data_dir:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"') || true
 DATA_DIR="${DATA_DIR:-.}"
 if [[ "$DATA_DIR" != /* ]]; then
   DATA_DIR="$SCRIPT_DIR/$DATA_DIR"
