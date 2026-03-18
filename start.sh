@@ -27,7 +27,7 @@ fi
 # Auto-build Docker isolation image if needed
 ISOLATION_MODE=$(grep '^\s*mode:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
 if [ "${ISOLATION_MODE:-}" = "docker" ]; then
-  DOCKER_IMAGE=$(grep '^\s*image:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"')
+  DOCKER_IMAGE=$(grep '^\s*image:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | head -1 | awk '{print $2}' | tr -d '"') || true
   DOCKER_IMAGE="${DOCKER_IMAGE:-automation-claude:latest}"
   if ! docker image inspect "$DOCKER_IMAGE" >/dev/null 2>&1; then
     echo "Isolation mode is 'docker' but image '$DOCKER_IMAGE' not found — building it..."
