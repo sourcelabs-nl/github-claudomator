@@ -50,7 +50,7 @@ The dashboard SHALL provide a visible icon button in the header to toggle betwee
 - **THEN** dark mode is active
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, plan_ready, implementing, implemented, blocked, dismissed, archived) and relevant details. The `rejected` state is removed from the state machine.
+The dashboard SHALL display all tracked tickets with their current state (queued, assessing, assessed, needs_clarification, planning, planned, implementing, implemented, blocked, dismissed, archived) and relevant details. The `rejected` state is removed from the state machine.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
@@ -114,17 +114,17 @@ The dashboard SHALL require explicit user action to start planning. A "Plan" but
 - **THEN** the implementation dialog opens immediately without a confirmation prompt
 
 ### Requirement: Review plan via draft PR
-The dashboard SHALL show a "Review Plan PR" link for tickets in `plan_ready` state, pointing to the draft PR on GitHub that contains the OpenSpec artifacts.
+The dashboard SHALL show a "Review Plan PR" link for tickets in `planned` state, pointing to the draft PR on GitHub that contains the OpenSpec artifacts.
 
 #### Scenario: User reviews a plan
-- **WHEN** a ticket reaches `plan_ready` state
+- **WHEN** a ticket reaches `planned` state
 - **THEN** the dashboard shows a "Review Plan PR" link to the draft PR containing the OpenSpec artifacts
 
 ### Requirement: Trigger implementation after plan review
-The dashboard SHALL provide an "Implement" button for tickets in `plan_ready` state. Clicking it opens a dialog where the user can optionally provide additional instructions, then triggers the implementation pipeline.
+The dashboard SHALL provide an "Implement" button for tickets in `planned` state. Clicking it opens a dialog where the user can optionally provide additional instructions, then triggers the implementation pipeline.
 
 #### Scenario: User triggers implementation
-- **WHEN** the user clicks "Implement" on a ticket in `plan_ready` state
+- **WHEN** the user clicks "Implement" on a ticket in `planned` state
 - **THEN** an implementation dialog appears with an optional instructions text area
 - **AND** clicking "Start Implementation" triggers the pipeline, passing any instructions to the implementation script
 
@@ -243,11 +243,11 @@ The log panel SHALL format log content for readability instead of displaying raw
 - **THEN** they are rendered as-is in the default text color
 
 ### Requirement: Ticket list sorted by actionable state
-The dashboard SHALL sort tickets so that actionable tickets appear at the top. Sort order: assessed, plan_ready, needs_clarification, then active states (assessing, planning, implementing), then queued, approved, implemented, blocked, dismissed, archived. The `rejected` state is removed from the sort order.
+The dashboard SHALL sort tickets so that actionable tickets appear at the top. Sort order: assessed, planned, needs_clarification, then active states (assessing, planning, implementing), then queued, approved, implemented, blocked, dismissed, archived. The `rejected` state is removed from the sort order.
 
 #### Scenario: Assessed tickets at top
 - **WHEN** the dashboard displays tickets
-- **THEN** tickets in `assessed` and `plan_ready` states appear before tickets in other states
+- **THEN** tickets in `assessed` and `planned` states appear before tickets in other states
 
 #### Scenario: Same-state sorting by recency
 - **WHEN** multiple tickets share the same state
@@ -273,7 +273,7 @@ The dashboard SHALL store and display the assessment summary for tickets in `ass
 - **THEN** the detail panel shows a collapsible "Assessment Summary" section with the summary rendered as markdown with constrained heading sizes
 
 ### Requirement: Display plan summary
-The dashboard SHALL store and display the plan summary for tickets in `plan_ready` state and beyond.
+The dashboard SHALL store and display the plan summary for tickets in `planned` state and beyond.
 
 #### Scenario: Plan summary shown
 - **WHEN** a ticket has a non-empty plan summary
@@ -392,7 +392,7 @@ The dashboard SHALL display forward/happy-path actions as inline buttons and bac
 - **AND** the overflow menu contains: Restart Assess, Reset, Dismiss, Refresh from GitHub
 
 #### Scenario: Plan ready ticket inline actions
-- **WHEN** a ticket is in `plan_ready` state
+- **WHEN** a ticket is in `planned` state
 - **THEN** inline buttons show: Review Plan (if PR exists), Implement
 - **AND** the overflow menu contains: Restart Plan, Reset, Dismiss, Refresh from GitHub
 
@@ -412,7 +412,7 @@ The dashboard SHALL display forward/happy-path actions as inline buttons and bac
 - **AND** the overflow menu contains: Reset, Dismiss, Refresh from GitHub
 
 ### Requirement: Restart tickets
-The dashboard SHALL provide a "Reset" option (via menu) for tickets in `assessed`, `needs_clarification`, `plan_ready`, `blocked`, `implemented`, `queued`, or `archived` state. Resetting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before resetting. The confirmation message SHALL state: "Close the PR, delete the branch, and re-assess from scratch. Continue?"
+The dashboard SHALL provide a "Reset" option (via menu) for tickets in `assessed`, `needs_clarification`, `planned`, `blocked`, `implemented`, `queued`, or `archived` state. Resetting performs a full cleanup: closes the PR, deletes the remote and local branch, removes the worktree, clears all ticket state (summaries, comment IDs, logs), and resets the ticket to `queued` so the next scan re-assesses it from scratch. The user MUST confirm before resetting. The confirmation message SHALL state: "Close the PR, delete the branch, and re-assess from scratch. Continue?"
 
 #### Scenario: User resets a ticket
 - **WHEN** the user clicks "Reset" and confirms
@@ -580,8 +580,8 @@ The dashboard SHALL provide a context menu (three-dot icon) with corrective, adm
 - **WHEN** the user opens the menu on an `assessed` ticket
 - **THEN** the menu shows: Restart Assess, Reset, Dismiss, Refresh from GitHub
 
-#### Scenario: Menu for plan_ready ticket
-- **WHEN** the user opens the menu on a `plan_ready` ticket
+#### Scenario: Menu for planned ticket
+- **WHEN** the user opens the menu on a `planned` ticket
 - **THEN** the menu shows: Restart Plan, Reset, Dismiss, Refresh from GitHub
 
 #### Scenario: Menu for implemented ticket

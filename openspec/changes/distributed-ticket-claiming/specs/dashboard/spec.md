@@ -15,7 +15,7 @@ The dashboard SHALL provide an icon-only refresh button (with tooltip "Import is
 - **AND** a notification is created for each unavailable ticket
 
 ### Requirement: Display ticket pipeline state
-The dashboard SHALL display all tracked tickets with their current state (ready, assessing, assessed, needs_clarification, planning, plan_ready, implementing, implemented, blocked, dismissed, archived, unavailable) and relevant details.
+The dashboard SHALL display all tracked tickets with their current state (ready, assessing, assessed, needs_clarification, planning, planned, implementing, implemented, blocked, dismissed, archived, unavailable) and relevant details.
 
 #### Scenario: Dashboard shows all tickets
 - **WHEN** the user opens the dashboard
@@ -49,7 +49,7 @@ The dashboard SHALL display tickets in `unavailable` state with a greyed-out app
 - **THEN** tickets in `unavailable` state appear below active tickets, alongside dismissed and archived tickets
 
 ### Requirement: Ticket list sorted by actionable state
-The dashboard SHALL sort tickets so that actionable tickets appear at the top. Sort order: assessed, plan_ready, needs_clarification, ready, then active states (assessing, planning, implementing), then queued, approved, implemented, blocked, dismissed, unavailable, archived.
+The dashboard SHALL sort tickets so that actionable tickets appear at the top. Sort order: assessed, planned, needs_clarification, ready, then active states (assessing, planning, implementing), then queued, approved, implemented, blocked, dismissed, unavailable, archived.
 
 #### Scenario: Ready tickets after needs_clarification
 - **WHEN** the dashboard displays tickets

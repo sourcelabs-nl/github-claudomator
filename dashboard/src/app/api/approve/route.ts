@@ -13,8 +13,8 @@ export async function POST(req: NextRequest) {
 
   const instructions = body.instructions as string | undefined;
 
-  if (ticket.state !== "plan_ready" && ticket.state !== "assessed") {
-    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected 'plan_ready' or 'assessed'` }, { status: 400 });
+  if (ticket.state !== "planned" && ticket.state !== "assessed") {
+    return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected 'planned' or 'assessed'` }, { status: 400 });
   }
 
   const directImplement = ticket.state === "assessed";

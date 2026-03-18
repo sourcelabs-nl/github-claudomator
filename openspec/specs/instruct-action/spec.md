@@ -4,7 +4,7 @@
 TBD - created by archiving change simplify-actions-and-buttons. Update Purpose after archive.
 ## Requirements
 ### Requirement: Instruct button on completion and blocked states
-The dashboard SHALL display an "Instruct" inline button on tickets in `implemented` state and on `blocked` tickets that have implementation progress (`pr_url` or `implementation_summary`). The Instruct button triggers an in-place instruction on the existing worktree via `/api/instruct`. Separate "Restart \<Stage\>" items SHALL appear in the overflow menu for `assessed`, `plan_ready`, `implemented`, and `blocked` states, triggering a stage restart with instructions via `/api/reassess` or `/api/retry`.
+The dashboard SHALL display an "Instruct" inline button on tickets in `implemented` state and on `blocked` tickets that have implementation progress (`pr_url` or `implementation_summary`). The Instruct button triggers an in-place instruction on the existing worktree via `/api/instruct`. Separate "Restart \<Stage\>" items SHALL appear in the overflow menu for `assessed`, `planned`, `implemented`, and `blocked` states, triggering a stage restart with instructions via `/api/reassess` or `/api/retry`.
 
 #### Scenario: Instruct button visible on implemented ticket
 - **WHEN** a ticket is in `implemented` state
@@ -20,14 +20,14 @@ The dashboard SHALL display an "Instruct" inline button on tickets in `implement
 - **AND** the ticket has no `pr_url` and no `implementation_summary`
 - **THEN** no "Instruct" button is displayed
 
-#### Scenario: Instruct button NOT visible on assessed or plan_ready tickets
-- **WHEN** a ticket is in `assessed` or `plan_ready` state
+#### Scenario: Instruct button NOT visible on assessed or planned tickets
+- **WHEN** a ticket is in `assessed` or `planned` state
 - **THEN** no "Instruct" button is displayed inline
 
 #### Scenario: Restart stage items in overflow menu
 - **WHEN** a ticket is in `assessed` state
 - **THEN** the overflow menu contains "Restart Assess"
-- **WHEN** a ticket is in `plan_ready` state
+- **WHEN** a ticket is in `planned` state
 - **THEN** the overflow menu contains "Restart Plan"
 - **WHEN** a ticket is in `implemented` state
 - **THEN** the overflow menu contains "Restart Implement"

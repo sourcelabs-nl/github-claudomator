@@ -98,8 +98,8 @@ function recoverPlanning(ticket: Ticket, result: Record<string, unknown>): void 
   } else {
     const summary = (result.summary as string) ?? "";
     const prUrl = (result.pr_url as string) ?? "";
-    updateTicketState(ticket.id, "plan_ready", { plan_summary: summary, pr_url: prUrl });
-    addNotification(ticket.id, "plan_ready", `Recovered: plan ready for #${ticket.issue_number}${prUrl ? ` — ${prUrl}` : ""}`);
+    updateTicketState(ticket.id, "planned", { plan_summary: summary, pr_url: prUrl });
+    addNotification(ticket.id, "planned", `Recovered: plan ready for #${ticket.issue_number}${prUrl ? ` — ${prUrl}` : ""}`);
   }
 }
 
@@ -115,7 +115,7 @@ function recoverAssessing(ticket: Ticket, result: Record<string, unknown>): void
   }
 }
 
-const WORKTREE_STATES: TicketState[] = ["planning", "plan_ready", "approved", "implementing", "implemented"];
+const WORKTREE_STATES: TicketState[] = ["planning", "planned", "approved", "implementing", "implemented"];
 
 /** Remove Docker containers matching the automation-* naming convention that don't belong to active tickets. */
 export function cleanupOrphanedContainers(): void {

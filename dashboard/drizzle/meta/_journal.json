@@ -15,6 +15,13 @@
       "when": 1773759350875,
       "tag": "0001_add-claimed-by-and-ready-state",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1773849600000,
+      "tag": "0002_rename-plan-ready-to-planned",
+      "breakpoints": true
     }
   ]
 }

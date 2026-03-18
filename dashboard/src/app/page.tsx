@@ -52,7 +52,7 @@ const STATE_BADGES: Record<string, { label: string; color: string }> = {
   assessed: { label: "Assessed", color: "bg-teal-600" },
   needs_clarification: { label: "Needs Clarification", color: "bg-yellow-600" },
   planning: { label: "Planning", color: "bg-purple-600" },
-  plan_ready: { label: "Plan Ready", color: "bg-green-600" },
+  planned: { label: "Planned", color: "bg-green-600" },
   approved: { label: "Approved", color: "bg-green-700" },
   implementing: { label: "Implementing", color: "bg-indigo-600" },
   implemented: { label: "Implemented", color: "bg-emerald-600" },
@@ -68,7 +68,7 @@ const isActiveState = (state: string, pid?: number | null) =>
 
 const STATE_SORT_ORDER: Record<string, number> = {
   assessed: 0,
-  plan_ready: 1,
+  planned: 1,
   needs_clarification: 2,
   ready: 3,
   assessing: 4,
@@ -101,7 +101,7 @@ function getTicketStatusLine(ticket: Ticket): string | null {
   if (ticket.state === "implementing") return "Claude is implementing the plan and running tests\u2026";
   if (ticket.state === "ready") return "Ready to claim. Click Claim to start assessment.";
   if (ticket.state === "unavailable") return "This ticket is no longer available.";
-  if (ticket.state === "plan_ready") return "Plan is ready. Review the PR, then click Implement to start.";
+  if (ticket.state === "planned") return "Plan is ready. Review the PR, then click Implement to start.";
   if (ticket.state === "implemented") return "Implementation complete. Review the PR and merge or archive.";
   if (ticket.state === "blocked") {
     const reason = ticket.questions?.split("\n").find((l) => l.trim())?.trim() ?? "Unknown error";
@@ -1079,7 +1079,7 @@ export default function Home() {
     if (ticket.state === "assessed") {
       items.push({ label: "Restart Assess", icon: menuIcons.restart, onClick: () => openRestartStageDialog(ticket, "Assess") });
     }
-    if (ticket.state === "plan_ready") {
+    if (ticket.state === "planned") {
       items.push({ label: "Restart Plan", icon: menuIcons.restart, onClick: () => openRestartStageDialog(ticket, "Plan") });
     }
     if (ticket.state === "implemented") {
@@ -1091,7 +1091,7 @@ export default function Home() {
     }
 
     // Reset (full wipe) — available on most non-active states
-    if (["assessed", "needs_clarification", "plan_ready", "blocked", "implemented", "ready", "queued", "archived"].includes(ticket.state)) {
+    if (["assessed", "needs_clarification", "planned", "blocked", "implemented", "ready", "queued", "archived"].includes(ticket.state)) {
       items.push({ label: "Reset", icon: menuIcons.restart, onClick: () => handleReset_ticket(ticket.id) });
     }
 
@@ -1186,7 +1186,7 @@ export default function Home() {
             {isAction(ticket.id, "reassess") ? <><Spinner /> Submitting...</> : "Answer Questions"}
           </button>
         )}
-        {ticket.state === "plan_ready" && (
+        {ticket.state === "planned" && (
           <>
             {ticket.pr_url && (
               <a
@@ -1539,7 +1539,7 @@ export default function Home() {
             </p>
             {(() => {
               const activeStates = ["assessing", "planning", "implementing"];
-              const nonTerminalStates = [...activeStates, "ready", "queued", "assessed", "needs_clarification", "plan_ready", "approved", "blocked"];
+              const nonTerminalStates = [...activeStates, "ready", "queued", "assessed", "needs_clarification", "planned", "approved", "blocked"];
               const runningTickets = tickets.filter((t) => t.pid != null && t.pid > 0);
               const idleTickets = tickets.filter((t) => (t.pid == null || t.pid === 0) && nonTerminalStates.includes(t.state));
               return (

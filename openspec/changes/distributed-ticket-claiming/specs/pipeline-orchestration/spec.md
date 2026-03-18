@@ -17,7 +17,7 @@ Importing tickets SHALL NOT automatically trigger assessment. Tickets are import
 - **THEN** planning only begins when the user clicks "Plan"
 
 #### Scenario: Implementation requires explicit approval
-- **WHEN** a ticket is in `plan_ready` state
+- **WHEN** a ticket is in `planned` state
 - **THEN** implementation only begins when the user clicks "Implement"
 
 #### Scenario: Direct implementation from assessed state
@@ -31,7 +31,7 @@ The system SHALL maintain a SQLite database with:
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: ready, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, implemented, blocked, dismissed, archived, unavailable.
+Valid states: ready, assessing, assessed, needs_clarification, planning, planned, approved, implementing, implemented, blocked, dismissed, archived, unavailable.
 
 The `claimed_by` column (TEXT, nullable) stores the `instance_id` of the Claudomator instance that claimed the ticket.
 

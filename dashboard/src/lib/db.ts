@@ -30,7 +30,7 @@ export type TicketState =
   | "assessed"
   | "needs_clarification"
   | "planning"
-  | "plan_ready"
+  | "planned"
   | "approved"
   | "implementing"
   | "implemented"

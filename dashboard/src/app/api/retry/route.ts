@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
 
   const instructions = body.instructions as string | undefined;
 
-  const allowedStates = ["blocked", "implementing", "implemented", "plan_ready"];
+  const allowedStates = ["blocked", "implementing", "implemented", "planned"];
   if (!allowedStates.includes(ticket.state)) {
     return NextResponse.json({ error: `Ticket is in state '${ticket.state}', expected one of: ${allowedStates.join(", ")}` }, { status: 400 });
   }

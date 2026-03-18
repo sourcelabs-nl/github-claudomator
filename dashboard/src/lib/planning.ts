@@ -48,10 +48,10 @@ export function processPlanResult(opts: ProcessPlanOpts): ProcessPlanReturn {
 
   const summary = plan.summary ?? "";
   const prUrl = plan.pr_url ?? "";
-  updateTicketState(ticketId, "plan_ready", { plan_summary: summary, pr_url: prUrl });
-  addNotification(ticketId, "plan_ready", `Plan ready for #${issueNumber}${prUrl ? ` — ${prUrl}` : ""}`);
+  updateTicketState(ticketId, "planned", { plan_summary: summary, pr_url: prUrl });
+  addNotification(ticketId, "planned", `Plan ready for #${issueNumber}${prUrl ? ` — ${prUrl}` : ""}`);
 
   safePostComment(repo, issueNumber, `Automation: Plan Ready\n\nA draft PR with the plan has been created: ${prUrl}\n\nReview the OpenSpec artifacts in the PR, then approve on the Automation Dashboard to start implementation.`);
 
-  return { state: "plan_ready", pr_url: prUrl };
+  return { state: "planned", pr_url: prUrl };
 }

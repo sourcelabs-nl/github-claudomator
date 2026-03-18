@@ -15,13 +15,13 @@ Importing tickets SHALL automatically trigger assessment. The user MUST explicit
 - **THEN** planning only begins when the user clicks "Plan"
 
 #### Scenario: Implementation requires explicit approval
-- **WHEN** a ticket is in `plan_ready` state
+- **WHEN** a ticket is in `planned` state
 - **THEN** implementation only begins when the user clicks "Implement"
 
 #### Scenario: Direct implementation from assessed state
 - **WHEN** a ticket is in `assessed` state
 - **AND** the user clicks "Implement"
-- **THEN** the ticket transitions directly from `assessed` to `implementing` (skipping `planning`, `plan_ready`, and `approved` states)
+- **THEN** the ticket transitions directly from `assessed` to `implementing` (skipping `planning`, `planned`, and `approved` states)
 
 ### Requirement: MANDATORY --dangerously-skip-permissions on all Claude invocations
 All `claude -p` invocations in pipeline scripts MUST include the `--dangerously-skip-permissions` flag. Without this flag, Claude Code will hang waiting for interactive permission prompts, which is impossible in headless mode.
@@ -76,7 +76,7 @@ The dashboard's runner module SHALL spawn pipeline scripts as detached child pro
 - **THEN** the runner spawns `scripts/plan-ticket.sh` with the ticket data and streams output to the ticket's log
 
 #### Scenario: Runner spawns implementation
-- **WHEN** the user clicks "Implement" on a plan_ready ticket
+- **WHEN** the user clicks "Implement" on a planned ticket
 - **THEN** the runner spawns `scripts/implement-ticket.sh` with the ticket data and streams output to the ticket's log
 
 #### Scenario: Runner spawns re-assessment
@@ -113,7 +113,7 @@ The system SHALL maintain a SQLite database with:
 - A `notifications` table (id, ticket_id, event_type, message, created_at)
 - A `ticket_logs` table (id, ticket_id, stream, content, created_at)
 
-Valid states: queued, assessing, assessed, needs_clarification, planning, plan_ready, approved, implementing, implemented, blocked, dismissed, archived.
+Valid states: queued, assessing, assessed, needs_clarification, planning, planned, approved, implementing, implemented, blocked, dismissed, archived.
 
 The database uses WAL mode for concurrent read/write access. Migrations are handled by Drizzle ORM — `migrate()` is called on startup to apply any pending migrations from `dashboard/drizzle/`.
 
@@ -291,7 +291,7 @@ The system SHALL automatically detect and recover tickets stuck in active states
 #### Scenario: Server restarts during planning
 - **WHEN** the server restarts while a ticket is in `planning` state
 - **AND** the script had completed
-- **THEN** the system recovers the ticket to `plan_ready`, `needs_clarification`, or `blocked` based on the result
+- **THEN** the system recovers the ticket to `planned`, `needs_clarification`, or `blocked` based on the result
 
 #### Scenario: Server restarts during assessment
 - **WHEN** the server restarts while a ticket is in `assessing` state

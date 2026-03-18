@@ -26,7 +26,7 @@ The implementation script SHALL instruct Claude Code to discover project-specifi
 The system SHALL invoke Claude Code in headless mode with `--dangerously-skip-permissions` from the ticket's existing worktree, running `/openspec-apply-change` to implement the planned tasks. If the worktree is missing or invalid (e.g., after a server restart), it is recreated from the remote branch. If the implementation produces no file changes (Claude blocked or failed silently), the system SHALL retry up to `max_impl_attempts` times (default 3, configurable in config.yaml) before proceeding.
 
 #### Scenario: Successful implementation
-- **WHEN** the user triggers implementation for a ticket in `plan_ready` state
+- **WHEN** the user triggers implementation for a ticket in `planned` state
 - **THEN** Claude Code implements the tasks in the worktree and commits are pushed
 
 #### Scenario: Implementation produces no changes
@@ -165,6 +165,6 @@ The implementation script SHALL accept the assessment summary and steps as addit
 - **THEN** the assessment summary and steps are passed to the implementation script
 
 #### Scenario: No assessment data for planned implementation
-- **WHEN** the API triggers implementation for a plan_ready ticket
+- **WHEN** the API triggers implementation for a planned ticket
 - **THEN** no assessment data parameters are passed (script uses OpenSpec artifacts)
 
