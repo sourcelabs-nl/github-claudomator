@@ -137,11 +137,12 @@ The dashboard SHALL provide an "Answer Questions" button for tickets in `needs_c
 - **AND** on submission, feedback is stored and the ticket is re-assessed with the new context
 
 ### Requirement: Interrupt running processes
-The dashboard SHALL provide an "Interrupt" button for tickets in active states (`assessing`, `planning`, `implementing`). Interrupting kills the running Claude process and marks the ticket as `blocked`.
+The dashboard SHALL provide an "Interrupt" button for tickets in active states (`assessing`, `planning`, `implementing`). Interrupting kills the running Claude process, stops any associated Docker container, and marks the ticket as `blocked`.
 
 #### Scenario: User interrupts a running pipeline
 - **WHEN** the user clicks "Interrupt" on a ticket in an active state
 - **THEN** the running process is killed (SIGTERM with SIGKILL escalation)
+- **AND** any persistent Docker isolation container for this ticket is stopped and removed
 - **AND** the ticket transitions to `blocked`
 
 ### Requirement: Reset dashboard

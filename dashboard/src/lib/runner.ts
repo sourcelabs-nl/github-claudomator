@@ -1,4 +1,4 @@
-import { spawn, ChildProcess } from "child_process";
+import { spawn, ChildProcess, execSync } from "child_process";
 import path from "path";
 import { appendTicketLog, setTicketPid, getTicketPid } from "./db";
 import { getConfig } from "./config";
@@ -128,6 +128,23 @@ export function interruptScript(ticketId: number): boolean {
   return true;
 }
 
+
+/** Derive the Docker container name for a ticket (mirrors common.sh logic). */
+function dockerContainerName(issueNumber: number, title: string): string {
+  const slug = title.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim().replace(/ +/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  return `automation-issue-${issueNumber}-${slug}`;
+}
+
+/** Stop and remove the persistent Docker container for a ticket. No-op if not using Docker isolation. */
+export function stopDockerContainer(issueNumber: number, title: string): void {
+  if (getConfig().isolation.mode !== "docker") return;
+  const name = dockerContainerName(issueNumber, title);
+  try {
+    execSync(`docker rm -f ${name}`, { encoding: "utf-8", timeout: 5000, stdio: "pipe" });
+  } catch {
+    // Container doesn't exist or Docker not available — fine
+  }
+}
 
 /** Check if a process is still running — works across dashboard restarts. */
 export function isRunning(ticketId: number): boolean {

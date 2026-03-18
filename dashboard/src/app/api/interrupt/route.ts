@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { updateTicketState, addNotification, appendTicketLog } from "@/lib/db";
-import { interruptScript } from "@/lib/runner";
+import { interruptScript, stopDockerContainer } from "@/lib/runner";
 import { parseTicketRequest } from "@/lib/route-helpers";
 
 export async function POST(req: NextRequest) {
@@ -19,6 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   appendTicketLog(ticket.id, "stderr", "\n--- Interrupted by user ---\n");
+  stopDockerContainer(ticket.issue_number, ticket.title);
   updateTicketState(ticket.id, "blocked", { questions: "Interrupted by user" });
   addNotification(ticket.id, "blocked", `Ticket #${ticket.issue_number} interrupted by user`);
 
