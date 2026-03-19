@@ -79,6 +79,38 @@ ensure_worktree_hooks() {
   else
     echo "$merge_json" > "$settings_file"
   fi
+
+  ensure_worktree_excludes
+}
+
+# Exclude automation-injected files from git in the worktree.
+# - .git/info/exclude: prevents untracked injected files from being staged
+# - assume-unchanged: hides modifications to already-tracked files we overwrite
+# Must be called after WORKTREE_DIR is set.
+ensure_worktree_excludes() {
+  local git_dir
+  git_dir=$(git -C "$WORKTREE_DIR" rev-parse --git-dir 2>/dev/null) || return
+
+  # Exclude untracked injected files via .git/info/exclude
+  local exclude_file="$git_dir/info/exclude"
+  local marker="# automation-pipeline-injected"
+  if ! [ -f "$exclude_file" ] || ! grep -q "$marker" "$exclude_file"; then
+    mkdir -p "$(dirname "$exclude_file")"
+    cat >> "$exclude_file" <<EOF
+
+$marker
+.claude/settings.json
+.claude/skills/
+.docker-creds.json
+EOF
+  fi
+
+  # Hide modifications to tracked files we overwrite
+  for f in .claude/settings.json; do
+    if git -C "$WORKTREE_DIR" ls-files --error-unmatch "$f" &>/dev/null; then
+      git -C "$WORKTREE_DIR" update-index --assume-unchanged "$f" 2>/dev/null || true
+    fi
+  done
 }
 
 # Copy OpenSpec skills from the automation repo into the worktree so that
