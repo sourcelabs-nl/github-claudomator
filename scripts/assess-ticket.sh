@@ -69,7 +69,7 @@ ${COMMENTS}${IMAGE_PROMPT}
 $([ -n "$FEEDBACK" ] && echo "
 User feedback (use this to guide your assessment):
 ${FEEDBACK}
-")
+" || true)
 PHASE 3 — COMPLEXITY CLASSIFICATION (clear tickets only)
 If the ticket passed Phase 2 as clear, classify its complexity as \"simple\" or \"complex\".
 
