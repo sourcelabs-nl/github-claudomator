@@ -165,6 +165,16 @@ if [ "$DIRECT_IMPL" = false ]; then
     fi
   done
 
+  # Sync delta specs to main specs
+  cd "$WORKTREE_DIR"
+  echo "Syncing specs..." >&2
+  "$SCRIPT_DIR/claude-stream.sh" "/openspec-sync-specs ${CHANGE_NAME}" >/dev/null || true
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    git add -A 2>&1 >&2
+    git commit -m "chore: sync openspec specs for #${ISSUE_NUMBER}" 2>&1 >&2 || true
+  fi
+  echo "Spec sync complete." >&2
+
   # Archive the change
   cd "$WORKTREE_DIR"
   echo "Archiving change..." >&2
