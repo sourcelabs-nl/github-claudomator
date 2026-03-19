@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'if [ $? -ne 0 ]; then jq -n --arg err "Script failed unexpectedly" \
+  "{\"status\": \"error\", \"error\": \$err}"; fi' EXIT
 
 ISSUE_NUMBER="$1"
 TITLE="$2"
 BODY="$3"
 COMMENTS="${4:-[]}"
+FEEDBACK="${5:-}"
 REPO="${REPO:-}"
 
 # Allow nested claude invocation
@@ -63,7 +66,10 @@ ${BODY}
 
 Comments:
 ${COMMENTS}${IMAGE_PROMPT}
-
+$([ -n "$FEEDBACK" ] && echo "
+User feedback (use this to guide your assessment):
+${FEEDBACK}
+")
 PHASE 3 — COMPLEXITY CLASSIFICATION (clear tickets only)
 If the ticket passed Phase 2 as clear, classify its complexity as \"simple\" or \"complex\".
 

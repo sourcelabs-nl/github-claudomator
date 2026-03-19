@@ -89,8 +89,12 @@ export function validateAssessmentStatus(assessment: { status: string }): void {
 }
 
 /** Build the script arguments for assess-ticket.sh. */
-export function assessmentScriptArgs(issue: { number: number; title: string; body: string; comments: string[] }): string[] {
-  return [String(issue.number), issue.title, issue.body, JSON.stringify(issue.comments)];
+export function assessmentScriptArgs(issue: { number: number; title: string; body: string; comments: string[] }, feedback?: string): string[] {
+  const args = [String(issue.number), issue.title, issue.body, JSON.stringify(issue.comments)];
+  if (feedback?.trim()) {
+    args.push(feedback.trim());
+  }
+  return args;
 }
 
 /** Format the shared body sections: complexity, summary, steps, assumptions. */

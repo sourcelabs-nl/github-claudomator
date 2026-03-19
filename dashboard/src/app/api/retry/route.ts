@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider, appendTicketLog } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
 import { runScript } from "@/lib/runner";
 import { parseLastJson } from "@/lib/parse-json";
@@ -31,8 +31,9 @@ export async function POST(req: NextRequest) {
 
   // Log instruction in stage divider if provided
   const stageLabel = stage === "assess" ? "Assess" : stage === "plan" ? "Plan" : "Implement";
+  appendStageDivider(ticket.id, `Restart ${stageLabel}`);
   if (instructions?.trim()) {
-    appendStageDivider(ticket.id, `Restart ${stageLabel}: "${instructions.trim()}"`);
+    appendTicketLog(ticket.id, "stderr", `User instructions: ${instructions.trim()}\n`);
   }
 
   if (stage === "assess") {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider, appendTicketLog } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
 import { moveToInProgress } from "@/lib/github";
 import { runScript } from "@/lib/runner";
@@ -29,10 +29,9 @@ export async function POST(req: NextRequest) {
   addNotification(ticket.id, "implementing", `${directImplement ? "Direct implementation" : "Implementation"} started for #${ticket.issue_number}`);
 
   const target = getTargetForRepo(ticket.repo);
+  appendStageDivider(ticket.id, "Implementation");
   if (instructions?.trim()) {
-    appendStageDivider(ticket.id, `Implementation: "${instructions.trim()}"`);
-  } else {
-    appendStageDivider(ticket.id, "Implementation");
+    appendTicketLog(ticket.id, "stderr", `User instructions: ${instructions.trim()}\n`);
   }
 
   // Move to "In Progress" on the project board

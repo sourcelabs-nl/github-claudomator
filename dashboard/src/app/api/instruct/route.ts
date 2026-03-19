@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider, appendTicketLog } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
 import { runScript } from "@/lib/runner";
 import { processImplementationResult } from "@/lib/implementation";
@@ -29,7 +29,8 @@ export async function POST(req: NextRequest) {
 
   updateTicketState(ticket.id, "implementing");
   addNotification(ticket.id, "implementing", `Running instruction on #${ticket.issue_number}`);
-  appendStageDivider(ticket.id, `Instruct: "${instructions.trim()}"`);
+  appendStageDivider(ticket.id, "Instruct");
+  appendTicketLog(ticket.id, "stderr", `User instructions: ${instructions.trim()}\n`);
 
   runScript("instruct-ticket.sh", [
     String(ticket.issue_number),

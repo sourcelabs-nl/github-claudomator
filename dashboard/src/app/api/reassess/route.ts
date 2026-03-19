@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { updateTicketState, addNotification, appendStageDivider } from "@/lib/db";
+import { updateTicketState, addNotification, appendStageDivider, appendTicketLog } from "@/lib/db";
 import { getTargetForRepo } from "@/lib/config";
 import { getIssueCommentBody, safePostComment, safeUpdateComment, feedbackCommentBody } from "@/lib/github";
 import { runScript } from "@/lib/runner";
@@ -40,13 +40,12 @@ export async function POST(req: NextRequest) {
   const feedbackExtra = feedback?.trim() ? { feedback: feedback.trim() } : {};
   updateTicketState(ticket.id, "assessing", feedbackExtra);
   addNotification(ticket.id, "assessing", `Re-assessing ticket #${ticket.issue_number}`);
+  appendStageDivider(ticket.id, "Re-assessment");
   if (feedback?.trim()) {
-    appendStageDivider(ticket.id, `Restart Assess: "${feedback.trim()}"`);
-  } else {
-    appendStageDivider(ticket.id, "Re-assessment");
+    appendTicketLog(ticket.id, "stderr", `User feedback: ${feedback.trim()}\n`);
   }
 
-  const assessResult = await runScript("assess-ticket.sh", assessmentScriptArgs(issue), { REPO: repo }, ticket.id);
+  const assessResult = await runScript("assess-ticket.sh", assessmentScriptArgs(issue, feedback), { REPO: repo }, ticket.id);
 
   let assessment;
   try {
@@ -56,7 +55,7 @@ export async function POST(req: NextRequest) {
     console.error(`Re-assessment parse/validation failed for #${ticket.issue_number}:`, err);
     updateTicketState(ticket.id, "blocked", { questions: `Re-assessment failed: ${assessResult.stderr || String(err)}` });
     addNotification(ticket.id, "blocked", `Re-assessment failed for #${ticket.issue_number}`);
-    return NextResponse.json({ error: "Assessment failed" }, { status: 500 });
+    return NextResponse.json({ state: "blocked" });
   }
 
   const state = processAssessmentResult({
