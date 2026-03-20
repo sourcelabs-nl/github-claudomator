@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"status\":\"clear\",\"summary\":\"The issue requests adding a health check endpoint at /api/health that returns the application status. The codebase already has a similar pattern in the existing /api/config endpoint.\",\"steps\":[\"Create new API route at src/app/api/health/route.ts\",\"Return JSON with status, uptime, and version fields\",\"Add tests for the new endpoint\"],\"assumptions\":[\"No authentication required for the health endpoint\",\"Response format follows existing API conventions\"],\"complexity\":\"simple\"}",
+  "stderr": "--- [2026-03-20 10:00:00] Claude run started (isolation: none) ---\nSearching codebase for existing patterns...\nFound API route structure in src/app/api/\nAnalyzing issue requirements...\nAssessment complete.\n--- [2026-03-20 10:00:05] Claude run finished ---"
+}

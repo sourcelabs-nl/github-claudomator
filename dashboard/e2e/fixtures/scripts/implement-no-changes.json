@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"status\":\"error\",\"error\":\"No file changes detected after implementation attempt\"}",
+  "stderr": "--- [2026-03-20 10:00:00] Claude run started (isolation: none) ---\nReading project conventions...\nAttempting implementation...\nNo changes produced.\n--- [2026-03-20 10:00:05] Claude run finished ---"
+}

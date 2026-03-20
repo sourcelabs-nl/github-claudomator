@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# Fake gh CLI for functional tests.
+# Returns fixture JSON based on argument patterns.
+# Exits with error on unmatched calls to catch missing fixtures.
+
+FIXTURES_DIR="$(cd "$(dirname "$0")/../fixtures/github" && pwd)"
+
+ARGS="$*"
+
+# gh auth status
+if [[ "$ARGS" == "auth status"* ]]; then
+  echo "github.com"
+  echo "  ✓ Logged in to github.com account test-user (keyring)"
+  echo "  - Active account: true"
+  echo "  - Git operations protocol: https"
+  echo "  - Token: gho_****"
+  echo "  - Token scopes: 'project', 'read:org', 'repo'"
+  exit 0
+fi
+
+# gh api user --jq .login
+if [[ "$ARGS" == "api user"* ]]; then
+  echo "test-user"
+  exit 0
+fi
+
+# gh project item-list (project board)
+if [[ "$ARGS" == "project item-list"* ]]; then
+  cat "$FIXTURES_DIR/project-board.json"
+  exit 0
+fi
+
+# gh project view (project metadata)
+if [[ "$ARGS" == "project view"* ]]; then
+  echo '{"id":"PVT_test123","title":"Test Project"}'
+  exit 0
+fi
+
+# gh project field-list (project fields)
+if [[ "$ARGS" == "project field-list"* ]]; then
+  echo '{"fields":[{"id":"PVTF_status","name":"Status","options":[{"id":"OPT_ready","name":"Ready"},{"id":"OPT_inprog","name":"In progress"}]}]}'
+  exit 0
+fi
+
+# gh project item-edit (move item on board)
+if [[ "$ARGS" == "project item-edit"* ]]; then
+  echo '{}'
+  exit 0
+fi
+
+# gh api repos/*/issues/*/comments (post comment)
+if [[ "$ARGS" == *"issues/"*"/comments --input"* ]]; then
+  echo '{"id":1001,"body":"posted"}'
+  exit 0
+fi
+
+# gh api repos/*/issues/*/comments --paginate (list comments)
+if [[ "$ARGS" == *"issues/"*"/comments --paginate"* ]]; then
+  cat "$FIXTURES_DIR/comments-empty.json"
+  exit 0
+fi
+
+# gh api repos/*/issues/comments/* -X PATCH (update comment)
+if [[ "$ARGS" == *"comments/"*"-X PATCH"* ]]; then
+  echo '{"id":1001,"body":"updated"}'
+  exit 0
+fi
+
+# gh api repos/*/issues/comments/* -X DELETE (delete comment)
+if [[ "$ARGS" == *"comments/"*"-X DELETE"* ]]; then
+  exit 0
+fi
+
+# gh api repos/*/issues/*/assignees (assign issue)
+if [[ "$ARGS" == *"assignees --input"* ]]; then
+  echo '{}'
+  exit 0
+fi
+
+# gh issue comment (fallback comment post)
+if [[ "$ARGS" == "issue comment"* ]]; then
+  exit 0
+fi
+
+# gh api repos/*/issues/* (fetch single issue)
+if [[ "$ARGS" == *"api repos/"*"/issues/"* ]]; then
+  # Extract issue number from the URL
+  ISSUE_NUM=$(echo "$ARGS" | grep -oE 'issues/[0-9]+' | head -1 | cut -d/ -f2)
+  if [[ -f "$FIXTURES_DIR/issue-${ISSUE_NUM}.json" ]]; then
+    cat "$FIXTURES_DIR/issue-${ISSUE_NUM}.json"
+  else
+    cat "$FIXTURES_DIR/issue-simple.json"
+  fi
+  exit 0
+fi
+
+# gh api repos/* (repo access check)
+if [[ "$ARGS" == "api repos/"* ]]; then
+  echo '{"full_name":"test-org/test-repo","private":false}'
+  exit 0
+fi
+
+# Unmatched call: fail fast
+echo "FAKE GH: Unmatched call: $ARGS" >&2
+exit 1

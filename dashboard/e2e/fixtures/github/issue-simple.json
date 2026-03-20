@@ -1,0 +1,8 @@
+{
+  "number": 42,
+  "title": "Add health check endpoint",
+  "body": "We need a health check endpoint at `/api/health` that returns the application status.\n\n## Acceptance Criteria\n- Returns 200 with JSON body\n- Includes `status`, `uptime`, and `version` fields\n- No authentication required",
+  "state": "open",
+  "labels": [],
+  "assignees": []
+}

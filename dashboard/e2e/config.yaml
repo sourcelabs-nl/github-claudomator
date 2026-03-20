@@ -1,0 +1,20 @@
+instance_id: "test-instance"
+
+targets:
+  - repo: "test-org/test-repo"
+    project_name: "Test Project"
+    project_number: 1
+    columns:
+      ready: "Ready"
+      in_progress: "In progress"
+
+pipeline:
+  max_concurrent_pipelines: 1
+  max_impl_attempts: 2
+  max_verify_attempts: 1
+
+isolation:
+  mode: "none"
+
+dashboard:
+  port: 3001

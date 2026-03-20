@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "id": "PVTI_item1",
+      "status": "Ready",
+      "content": {
+        "number": 42,
+        "type": "Issue",
+        "title": "Add health check endpoint",
+        "body": "We need a health check endpoint",
+        "repository": "test-org/test-repo"
+      }
+    }
+  ],
+  "totalCount": 1
+}

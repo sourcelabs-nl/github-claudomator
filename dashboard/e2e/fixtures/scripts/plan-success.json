@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"status\":\"planned\",\"summary\":\"Created OpenSpec artifacts: proposal, design, specs, and tasks for the health check endpoint.\",\"pr_url\":\"https://github.com/test-org/test-repo/pull/99\"}",
+  "stderr": "--- [2026-03-20 10:00:00] Claude run started (isolation: none) ---\nCreating OpenSpec change...\nGenerating proposal...\nGenerating design...\nGenerating specs...\nGenerating tasks...\nPushing branch and creating PR...\n--- [2026-03-20 10:00:10] Claude run finished ---"
+}

@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"status\":\"success\",\"pr_url\":\"https://github.com/test-org/test-repo/pull/100\",\"summary\":\"Implemented health check endpoint at /api/health with status, uptime, and version fields. All tests pass.\"}",
+  "stderr": "--- [2026-03-20 10:00:00] Claude run started (isolation: none) ---\nReading project conventions...\nImplementing health check endpoint...\nCreating src/app/api/health/route.ts...\nRunning tests...\nAll tests pass.\nPushing changes...\n--- [2026-03-20 10:00:15] Claude run finished ---"
+}

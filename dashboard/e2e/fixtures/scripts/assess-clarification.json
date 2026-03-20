@@ -1,0 +1,5 @@
+{
+  "exitCode": 0,
+  "stdout": "{\"status\":\"needs_clarification\",\"questions\":[\"What authentication method should the endpoint use?\",\"Should the health check include database connectivity status?\"]}",
+  "stderr": "--- [2026-03-20 10:00:00] Claude run started (isolation: none) ---\nAnalyzing issue...\nInsufficient detail found.\n--- [2026-03-20 10:00:03] Claude run finished ---"
+}

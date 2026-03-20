@@ -1,0 +1,8 @@
+{
+  "number": 43,
+  "title": "Implement user authentication system",
+  "body": "We need a complete authentication system with login, registration, and password reset.\n\n## Requirements\n- JWT-based authentication\n- Email/password login\n- Password reset flow via email\n- Session management\n\nThis is a large change that requires careful planning.",
+  "state": "open",
+  "labels": [],
+  "assignees": []
+}
