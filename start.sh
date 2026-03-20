@@ -57,8 +57,14 @@ if [ ! -d "node_modules" ] || [ "package.json" -nt "node_modules/.package-lock.j
   npm install --no-audit --no-fund
 fi
 
+# Build if .next is missing or source files have changed
+if [ ! -d ".next" ] || [ -n "$(find src -newer .next/BUILD_ID -print -quit 2>/dev/null)" ]; then
+  echo "Building dashboard..."
+  npx next build
+fi
+
 # Redirect output directly so $! captures the Next.js process PID
-npx next dev --port "$PORT" >> "$LOG_FILE" 2>&1 &
+npx next start --port "$PORT" >> "$LOG_FILE" 2>&1 &
 echo $! > "$PID_FILE"
 echo "local" > "$LOCK_FILE"
 echo "Dashboard running at http://localhost:$PORT (PID: $(cat "$PID_FILE"))"

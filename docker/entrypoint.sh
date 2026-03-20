@@ -78,5 +78,5 @@ trap 'rm -f "$LOCK_FILE"' EXIT TERM INT
 echo "Starting dashboard..."
 cd /app/dashboard
 
-# Run Next.js in the foreground
-exec npx next dev --hostname 0.0.0.0 --port "${PORT:-3000}"
+# Run Next.js in production mode (built at image build time)
+exec npx next start --hostname 0.0.0.0 --port "${PORT:-3000}"

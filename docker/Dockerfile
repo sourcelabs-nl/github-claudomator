@@ -25,6 +25,8 @@ COPY dashboard/package.json dashboard/package-lock.json ./dashboard/
 RUN cd dashboard && npm ci --no-audit --no-fund
 
 COPY dashboard/ ./dashboard/
+RUN cd dashboard && npx next build
+
 COPY scripts/ ./scripts/
 COPY openspec/ ./openspec/
 COPY config.yaml.template ./config.yaml.template
