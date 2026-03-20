@@ -15,11 +15,30 @@ export interface Target {
 
 export type IsolationMode = "sandbox" | "docker" | "none";
 
+export interface DockerSecurity {
+  cap_drop_all: boolean;
+  no_new_privileges: boolean;
+  read_only: boolean;
+}
+
+export interface DockerResources {
+  memory: string;
+  cpus: string;
+  pids_limit: number;
+}
+
+export interface DockerSocketProxy {
+  enabled: boolean;
+}
+
 export interface IsolationConfig {
   mode: IsolationMode;
   docker: {
     image: string;
     cache_mounts: string[];
+    security: DockerSecurity;
+    resources: DockerResources;
+    socket_proxy: DockerSocketProxy;
   };
 }
 
@@ -46,7 +65,7 @@ let _config: AppConfig | null = null;
 
 export function getConfig(): AppConfig {
   if (!_config) {
-    const configPath = path.join(process.cwd(), "..", "config.yaml");
+    const configPath = process.env.CONFIG_PATH ?? path.join(process.cwd(), "..", "config.yaml");
     if (!fs.existsSync(configPath)) {
       throw new Error(`Config file not found: ${configPath}`);
     }
@@ -84,7 +103,7 @@ export function getConfig(): AppConfig {
     const isolationMode: IsolationMode = (rawMode === "docker" || rawMode === "none") ? rawMode : "sandbox";
 
     const projectRoot = path.join(process.cwd(), "..");
-    const rawDataDir = String(parsed.data_dir ?? ".");
+    const rawDataDir = process.env.TEST_DATA_DIR ?? String(parsed.data_dir ?? ".");
     const dataDir = path.isAbsolute(rawDataDir)
       ? rawDataDir
       : path.resolve(projectRoot, rawDataDir);
@@ -118,6 +137,19 @@ export function getConfig(): AppConfig {
           cache_mounts: Array.isArray(parsed.isolation?.docker?.cache_mounts)
             ? parsed.isolation.docker.cache_mounts.map(String)
             : ["~/.m2:/home/claude/.m2", "~/.npm:/home/claude/.npm"],
+          security: {
+            cap_drop_all: parsed.isolation?.docker?.security?.cap_drop_all !== false,
+            no_new_privileges: parsed.isolation?.docker?.security?.no_new_privileges !== false,
+            read_only: parsed.isolation?.docker?.security?.read_only !== false,
+          },
+          resources: {
+            memory: String(parsed.isolation?.docker?.resources?.memory ?? "4g"),
+            cpus: String(parsed.isolation?.docker?.resources?.cpus ?? "2"),
+            pids_limit: Number(parsed.isolation?.docker?.resources?.pids_limit ?? 256),
+          },
+          socket_proxy: {
+            enabled: parsed.isolation?.docker?.socket_proxy?.enabled === true,
+          },
         },
       },
       dashboard: {

@@ -4,6 +4,9 @@
 #
 # Expects: CLAUDE_CMD array, FIFO path, DOCKER_IMAGE, DOCKER_CACHE_MOUNTS
 # Optional: DOCKER_CONTAINER_NAME — if set, uses persistent container (create-or-exec)
+# Optional: DOCKER_CAP_DROP_ALL, DOCKER_NO_NEW_PRIVILEGES, DOCKER_READ_ONLY (security flags)
+# Optional: DOCKER_MEMORY, DOCKER_CPUS, DOCKER_PIDS_LIMIT (resource limits)
+# Optional: DOCKER_PROXY_URL — if set, HTTP_PROXY/HTTPS_PROXY passed to container
 # Sets: DOCKER_CREDS_FILE (for cleanup by caller)
 #
 # Must be sourced, not executed: source docker-exec.sh
@@ -12,6 +15,47 @@ SCRIPT_DIR_DOCKER="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 DOCKER_IMAGE="${DOCKER_IMAGE:-automation-claude:latest}"
 DOCKER_CACHE_MOUNTS="${DOCKER_CACHE_MOUNTS:-}"
+
+# Append security flags, resource limits, and proxy env to DOCKER_ARGS array.
+# Reads from environment variables set by runner.ts via isolationEnv().
+append_hardening_flags() {
+  # Security flags (all default to true when unset)
+  if [ "${DOCKER_CAP_DROP_ALL:-true}" = "true" ]; then
+    DOCKER_ARGS+=(--cap-drop=ALL)
+  fi
+  if [ "${DOCKER_NO_NEW_PRIVILEGES:-true}" = "true" ]; then
+    DOCKER_ARGS+=(--security-opt=no-new-privileges)
+  fi
+  if [ "${DOCKER_READ_ONLY:-true}" = "true" ]; then
+    DOCKER_ARGS+=(--read-only --tmpfs /tmp:size=512m --tmpfs /home/claude:size=512m)
+  fi
+
+  # Resource limits
+  if [ -n "${DOCKER_MEMORY:-}" ]; then
+    DOCKER_ARGS+=(--memory="$DOCKER_MEMORY")
+  fi
+  if [ -n "${DOCKER_CPUS:-}" ]; then
+    DOCKER_ARGS+=(--cpus="$DOCKER_CPUS")
+  fi
+  if [ -n "${DOCKER_PIDS_LIMIT:-}" ]; then
+    DOCKER_ARGS+=(--pids-limit="$DOCKER_PIDS_LIMIT")
+  fi
+
+  # Proxy env vars (set when running inside Docker Compose with squid sidecar)
+  if [ -n "${DOCKER_PROXY_URL:-}" ]; then
+    DOCKER_ARGS+=(-e "HTTP_PROXY=$DOCKER_PROXY_URL" -e "HTTPS_PROXY=$DOCKER_PROXY_URL")
+  fi
+
+  # Docker socket proxy (filtered API access for Testcontainers)
+  if [ "${DOCKER_SOCKET_PROXY:-}" = "true" ]; then
+    DOCKER_ARGS+=(-e "DOCKER_HOST=tcp://socket-proxy:2375")
+    # Compose mode uses DOCKER_COMPOSE_NETWORK, bare-metal uses DOCKER_SOCKET_PROXY_NETWORK
+    local proxy_network="${DOCKER_COMPOSE_NETWORK:-${DOCKER_SOCKET_PROXY_NETWORK:-}}"
+    if [ -n "$proxy_network" ]; then
+      DOCKER_ARGS+=(--network="$proxy_network")
+    fi
+  fi
+}
 
 if [ -n "${DOCKER_CONTAINER_NAME:-}" ]; then
   # --- Persistent container mode (worktree steps) ---
@@ -49,6 +93,9 @@ if [ -n "${DOCKER_CONTAINER_NAME:-}" ]; then
       done
     fi
 
+    # Add security flags, resource limits, and proxy
+    append_hardening_flags
+
     DOCKER_ARGS+=("$DOCKER_IMAGE")
 
     # Create container with sleep infinity
@@ -72,6 +119,9 @@ else
       DOCKER_ARGS+=(-v "$expanded")
     done
   fi
+
+  # Add security flags, resource limits, and proxy
+  append_hardening_flags
 
   DOCKER_ARGS+=("$DOCKER_IMAGE")
   "${DOCKER_ARGS[@]}" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &

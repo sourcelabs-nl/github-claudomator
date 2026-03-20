@@ -123,6 +123,39 @@ isolation:
 
 If `ANTHROPIC_API_KEY` is set, it's forwarded as an env var. Otherwise, OAuth credentials (Claude Max subscription) are extracted from the macOS Keychain or `~/.claude/.credentials.json` and mounted into the container.
 
+##### Container hardening
+
+Docker containers are hardened by default with security flags and resource limits. All settings are configurable via `config.yaml` under `isolation.docker.security` and `isolation.docker.resources`:
+
+| Control | Default | Docker flag | Purpose |
+|---|---|---|---|
+| `cap_drop_all` | `true` | `--cap-drop=ALL` | Remove all Linux capabilities |
+| `no_new_privileges` | `true` | `--security-opt=no-new-privileges` | Prevent privilege escalation via setuid |
+| `read_only` | `true` | `--read-only` | Read-only root filesystem (writable tmpfs for `/tmp` and `/home/claude`) |
+| `memory` | `"4g"` | `--memory=4g` | Max memory per container |
+| `cpus` | `"2"` | `--cpus=2` | Max CPU cores per container |
+| `pids_limit` | `256` | `--pids-limit=256` | Max processes per container (prevents fork bombs) |
+
+To disable a security flag (e.g., if a build tool needs a writable root filesystem):
+
+```yaml
+isolation:
+  docker:
+    security:
+      read_only: false
+```
+
+##### Network proxy (Docker Compose only)
+
+When running via `docker compose`, a Squid forward proxy restricts outbound network access from all containers. Only domains listed in `docker/allowlist.txt` are reachable.
+
+Default allowed domains include npm registry, Maven Central, Spring repos, GitHub, and Anthropic APIs. To allow additional domains:
+
+1. Edit `docker/allowlist.txt` (one domain per line, prefix with `.` for subdomains)
+2. Restart the proxy: `docker compose restart squid`
+
+Claude containers do not need to restart. The proxy is not available in bare-metal mode (only in Docker Compose deployments).
+
 #### Sandbox (OS-level isolation)
 
 Sandboxing provides OS-level filesystem and network restrictions using **Seatbelt** (macOS) or **bubblewrap** (Linux). This mode requires more configuration than Docker — you need to set up global Claude settings, manage write paths for build tools, and handle PATH resolution for sandboxed shells. Note that project-level sandbox settings (`.claude/settings.json`) only affect the interactive Claude session, **not** headless `claude -p` invocations — you must use global settings (`~/.claude/settings.json`) for the pipeline. See [Sandbox reference](#sandbox-reference) below for full configuration details.
@@ -435,6 +468,19 @@ pipeline:
 
 isolation:
   mode: "docker"             # "docker" | "sandbox" | "none"
+  # docker:
+  #   image: "automation-claude:latest"
+  #   cache_mounts:
+  #     - "~/.m2:/home/claude/.m2"
+  #     - "~/.npm:/home/claude/.npm"
+  #   security:
+  #     cap_drop_all: true          # drop all Linux capabilities (default: true)
+  #     no_new_privileges: true     # prevent privilege escalation (default: true)
+  #     read_only: true             # read-only root filesystem (default: true)
+  #   resources:
+  #     memory: "4g"                # max memory per container (default: "4g")
+  #     cpus: "2"                   # max CPU cores per container (default: "2")
+  #     pids_limit: 256             # max processes per container (default: 256)
 
 # git:                       # optional: override git identity for commits
 #   user_name: "Claudomator"

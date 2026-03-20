@@ -27,6 +27,16 @@ isolation:
   #   cache_mounts:
   #     - "~/.m2:/home/claude/.m2"
   #     - "~/.npm:/home/claude/.npm"
+  #   security:
+  #     cap_drop_all: true          # drop all Linux capabilities (default: true)
+  #     no_new_privileges: true     # prevent privilege escalation (default: true)
+  #     read_only: true             # read-only root filesystem (default: true)
+  #   resources:
+  #     memory: "4g"                # max memory per container (default: "4g")
+  #     cpus: "2"                   # max CPU cores per container (default: "2")
+  #     pids_limit: 256             # max processes per container (default: 256)
+  #   socket_proxy:
+  #     enabled: false              # enable Docker API access via socket proxy for Testcontainers (default: false)
 
 # git:                    # optional: override git identity for commits (default: extracted from host)
 #   user_name: "Claudomator"

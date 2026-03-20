@@ -1,0 +1,26 @@
+# Domain allowlist for Claude container egress
+# One domain per line. Prefix with . to match all subdomains.
+# After editing, restart the proxy: docker compose restart squid
+
+# npm registry
+registry.npmjs.org
+
+# Maven Central
+repo1.maven.org
+repo.maven.apache.org
+
+# Spring repositories
+repo.spring.io
+
+# GitHub (git operations, API, raw content)
+github.com
+api.github.com
+.githubusercontent.com
+
+# Anthropic (Claude API, auth, console)
+api.anthropic.com
+auth.anthropic.com
+console.anthropic.com
+
+# Claude documentation
+docs.anthropic.com

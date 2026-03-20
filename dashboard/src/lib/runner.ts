@@ -12,6 +12,25 @@ function isolationEnv(): Record<string, string> {
   if (isolation.mode === "docker") {
     env.DOCKER_IMAGE = isolation.docker.image;
     env.DOCKER_CACHE_MOUNTS = isolation.docker.cache_mounts.join(",");
+    // Security flags
+    env.DOCKER_CAP_DROP_ALL = String(isolation.docker.security.cap_drop_all);
+    env.DOCKER_NO_NEW_PRIVILEGES = String(isolation.docker.security.no_new_privileges);
+    env.DOCKER_READ_ONLY = String(isolation.docker.security.read_only);
+    // Resource limits
+    env.DOCKER_MEMORY = isolation.docker.resources.memory;
+    env.DOCKER_CPUS = isolation.docker.resources.cpus;
+    env.DOCKER_PIDS_LIMIT = String(isolation.docker.resources.pids_limit);
+    // Socket proxy
+    if (isolation.docker.socket_proxy.enabled) {
+      env.DOCKER_SOCKET_PROXY = "true";
+      if (process.env.RUNNING_IN_DOCKER === "true") {
+        // Compose mode: use the Compose internal network
+        env.DOCKER_COMPOSE_NETWORK = String(process.env.COMPOSE_PROJECT_NAME ?? "automation") + "_internal";
+      } else {
+        // Bare-metal mode: use the standalone proxy network
+        env.DOCKER_SOCKET_PROXY_NETWORK = "automation-proxy";
+      }
+    }
   }
   return env;
 }
@@ -32,6 +51,10 @@ export function runScript(
   env?: Record<string, string>,
   ticketId?: number
 ): Promise<RunResult> {
+  if (process.env.TEST_MODE === "true") {
+    const { mockRunScript } = require("./mock-runner");
+    return mockRunScript(scriptName, args, env, ticketId);
+  }
   return new Promise((resolve) => {
     const scriptPath = path.join(SCRIPTS_DIR, scriptName);
     const child = spawn("bash", [scriptPath, ...args], {
@@ -93,6 +116,10 @@ export async function cleanupWorktree(issueNumber: number, title: string, repo: 
 }
 
 export function interruptScript(ticketId: number): boolean {
+  if (process.env.TEST_MODE === "true") {
+    const { interruptMock } = require("./mock-runner");
+    return interruptMock(ticketId);
+  }
   const child = runningProcesses.get(ticketId);
 
   // Resolve PID from in-memory map or DB (for orphaned processes after restart)
@@ -148,6 +175,10 @@ export function stopDockerContainer(issueNumber: number, title: string): void {
 
 /** Check if a process is still running — works across dashboard restarts. */
 export function isRunning(ticketId: number): boolean {
+  if (process.env.TEST_MODE === "true") {
+    const { isMockRunning } = require("./mock-runner");
+    if (isMockRunning(ticketId)) return true;
+  }
   if (runningProcesses.has(ticketId)) return true;
 
   // Check DB for a persisted PID (orphaned process from before restart)

@@ -53,6 +53,14 @@ fi
 export ISOLATION_MODE=none
 export RUNNING_IN_DOCKER=true
 
+# --- Proxy for Claude containers ---
+# When running in Docker Compose with squid sidecar, HTTP_PROXY is set on this container.
+# Export DOCKER_PROXY_URL so pipeline scripts pass it to Claude containers.
+if [ -n "${HTTP_PROXY:-}" ]; then
+  export DOCKER_PROXY_URL="$HTTP_PROXY"
+  echo "Proxy configured for Claude containers: $DOCKER_PROXY_URL"
+fi
+
 # --- Check for conflicting local dashboard ---
 LOCK_FILE="/app/data/.dashboard.lock"
 if [ -f "$LOCK_FILE" ]; then

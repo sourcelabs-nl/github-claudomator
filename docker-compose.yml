@@ -1,4 +1,27 @@
 services:
+  squid:
+    image: ubuntu/squid:latest
+    volumes:
+      - ./docker/squid.conf:/etc/squid/squid.conf:ro
+      - ./docker/allowlist.txt:/etc/squid/allowlist.txt:ro
+    networks:
+      - internal
+      - external
+    restart: unless-stopped
+
+  socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      VOLUMES: 1
+    networks:
+      - internal
+    restart: unless-stopped
+
   claudomator:
     build:
       context: .
@@ -13,4 +36,16 @@ services:
       - ~/.npm:/root/.npm
     env_file:
       - docker/.env.docker
+    environment:
+      - HTTP_PROXY=http://squid:3128
+      - HTTPS_PROXY=http://squid:3128
+    depends_on:
+      - squid
+    networks:
+      - internal
     restart: unless-stopped
+
+networks:
+  internal:
+    internal: true
+  external:
