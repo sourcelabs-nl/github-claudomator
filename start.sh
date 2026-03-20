@@ -57,9 +57,10 @@ if [ ! -d "node_modules" ] || [ "package.json" -nt "node_modules/.package-lock.j
   npm install --no-audit --no-fund
 fi
 
-# Build if .next is missing or source files have changed
-if [ ! -d ".next" ] || [ -n "$(find src -newer .next/BUILD_ID -print -quit 2>/dev/null)" ]; then
+# Build if .next is missing, is a stale dev build, or source files have changed
+if [ ! -f ".next/BUILD_ID" ] || [ ! -f ".next/prerender-manifest.json" ] || [ -n "$(find src -newer .next/BUILD_ID -print -quit 2>/dev/null)" ]; then
   echo "Building dashboard..."
+  rm -rf .next
   npx next build
 fi
 
