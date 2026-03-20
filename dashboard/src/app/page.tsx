@@ -940,6 +940,7 @@ export default function Home() {
   const [githubBannerDismissed, setGithubBannerDismissed] = useState(false);
   const [isolationHealth, setIsolationHealth] = useState<{ mode: string; healthy: boolean; warning?: string; helpUrl?: string } | null>(null);
   const [isolationBannerDismissed, setIsolationBannerDismissed] = useState(false);
+  const [configLoaded, setConfigLoaded] = useState(false);
 
   // Hydrate hidden states from localStorage after mount to avoid SSR mismatch
   useEffect(() => {
@@ -1011,6 +1012,7 @@ export default function Home() {
       if (data?.isolation) {
         setIsolationHealth(data.isolation);
       }
+      setConfigLoaded(true);
       // Fetch tickets after config is loaded so project header renders first
       fetchData();
     });
@@ -1559,12 +1561,9 @@ export default function Home() {
                 <Popover.Root>
                   <Popover.Trigger asChild>
                     <button className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors cursor-pointer">
-                      {instanceId && (
-                        <><span className="text-gray-500 dark:text-gray-400">{instanceId}</span><span className="text-gray-300 dark:text-gray-600 mx-1">·</span></>
-                      )}
                       <span className={runningTickets.length > 0 ? "text-green-700 dark:text-green-400" : "text-gray-500 dark:text-gray-400"}>
                         {runningTickets.length > 0 && <span className="inline-block w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse mr-1 align-middle" />}
-                        {runningTickets.length}/{maxConcurrentPipelines ?? "?"} running
+                        claude: {runningTickets.length}/{maxConcurrentPipelines ?? "?"} running
                       </span>
                       {idleTickets.length > 0 && (
                         <>
@@ -1619,6 +1618,20 @@ export default function Home() {
                 </Popover.Root>
               );
             })()}
+            {githubHealth && (
+              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${githubHealth.authenticated ? "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400" : "bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400"}`} title={githubHealth.authenticated ? `Authenticated as ${githubHealth.user}` : "GitHub not authenticated"}>
+                {githubHealth.authenticated ? (
+                  <>github: {githubHealth.user}</>
+                ) : (
+                  <>github: not connected</>
+                )}
+              </span>
+            )}
+            {isolationHealth && (
+              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${isolationHealth.healthy ? "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400" : "bg-yellow-100 dark:bg-yellow-900/40 text-yellow-700 dark:text-yellow-400"}`} title={isolationHealth.warning || `Isolation: ${isolationHealth.mode}`}>
+                isolation: {isolationHealth.mode}{!isolationHealth.healthy && " (unhealthy)"}
+              </span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -1768,6 +1781,11 @@ export default function Home() {
 
         {/* Ticket List */}
         {!maximizedTicketId && <div className={selectedTicket ? "col-span-2" : ""}>
+          {!configLoaded ? (
+            <div className="flex items-center gap-2 text-gray-400 dark:text-gray-500">
+              <Spinner /> Loading...
+            </div>
+          ) : (<>
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold flex items-center gap-2">
               Project:{" "}
@@ -1947,6 +1965,7 @@ export default function Home() {
               })()}
             </div>
           )}
+          </>)}
         </div>}
 
         {/* Right sidebar */}
