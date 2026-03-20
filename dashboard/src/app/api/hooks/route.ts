@@ -7,15 +7,17 @@ function formatToolEvent(toolName: string, toolInput: Record<string, unknown>): 
   switch (toolName) {
     case "Edit":
     case "Write":
-      return `Edited ${toolInput.file_path ?? "unknown file"}`;
+      return `${toolName}(${toolInput.file_path ?? "unknown file"})`;
     case "Read":
-      return `Read ${toolInput.file_path ?? "unknown file"}`;
+      return `${toolName}(${toolInput.file_path ?? "unknown file"})`;
     case "Bash":
-      return `Ran: ${toolInput.command ?? "unknown command"}`;
+      return `${toolName}(${toolInput.command ?? "unknown command"})`;
     case "Glob":
-      return `Searched: ${toolInput.pattern ?? "unknown pattern"}`;
+      return `${toolName}(${toolInput.pattern ?? "unknown pattern"})`;
     case "Grep":
-      return `Grep: ${toolInput.pattern ?? "unknown pattern"}`;
+      return `${toolName}(${toolInput.pattern ?? "unknown pattern"})`;
+    case "Agent":
+      return `${toolName}(${toolInput.description ?? toolInput.prompt ?? "..."})`;
     default:
       return `${toolName}`;
   }
@@ -25,16 +27,25 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const { tool_name, tool_input, cwd } = body;
 
-  if (!cwd || !tool_name) {
+  if (!tool_name) {
     return NextResponse.json({ ok: true });
   }
 
-  const match = WORKTREE_PATTERN.exec(cwd);
-  if (!match) {
-    return NextResponse.json({ ok: true });
+  // Resolve issue number: worktree path pattern, or explicit query param (for assessments)
+  let issueNumber: number | null = null;
+  const match = cwd ? WORKTREE_PATTERN.exec(cwd) : null;
+  if (match) {
+    issueNumber = parseInt(match[1], 10);
+  } else {
+    const issueParam = req.nextUrl.searchParams.get("issue");
+    if (issueParam) {
+      issueNumber = parseInt(issueParam, 10);
+    }
   }
 
-  const issueNumber = parseInt(match[1], 10);
+  if (!issueNumber) {
+    return NextResponse.json({ ok: true });
+  }
 
   const ticket = getTicketByIssueNumber(issueNumber);
 

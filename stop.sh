@@ -34,3 +34,8 @@ fi
 
 # Remove lock file
 rm -f "$LOCK_FILE"
+
+# Stop socket proxy if it's running
+if docker inspect socket-proxy &>/dev/null; then
+  "$SCRIPT_DIR/scripts/socket-proxy-stop.sh"
+fi

@@ -39,38 +39,41 @@ remove_docker_container() {
   docker rm -f "$name" 2>/dev/null || true
 }
 
-# Ensure the worktree has PostToolUse hooks for dashboard log streaming.
-# Uses host.docker.internal when running in Docker isolation mode.
-# Must be called after WORKTREE_DIR is set.
-ensure_worktree_hooks() {
-  local settings_file="$WORKTREE_DIR/.claude/settings.json"
-  local hook_host="localhost"
-  if [ "${ISOLATION_MODE:-}" = "docker" ]; then
-    hook_host="host.docker.internal"
+# Ensure a directory has PostToolUse hooks for dashboard log streaming.
+# For sandbox/none modes: writes HTTP hooks to project-level settings.json.
+# For Docker mode: skipped here, hooks are configured at user level via
+# command hooks in docker-exec.sh (Claude Code blocks HTTP to private IPs).
+# Usage: ensure_claude_hooks <directory> [issue_number]
+ensure_claude_hooks() {
+  # In Docker mode, hooks are handled by docker-exec.sh (command hooks)
+  if [ "${ISOLATION_MODE:-sandbox}" = "docker" ]; then
+    return
+  fi
+
+  local target_dir="$1"
+  local issue_number="${2:-}"
+  local settings_file="$target_dir/.claude/settings.json"
+  local hook_url="http://localhost:3000/api/hooks"
+  if [ -n "$issue_number" ]; then
+    hook_url="${hook_url}?issue=${issue_number}"
   fi
 
   local merge_json
-  merge_json=$(jq -n --arg host "$hook_host" '{
+  merge_json=$(jq -n --arg url "$hook_url" '{
     hooks: {
       PostToolUse: [{
         hooks: [{
           type: "http",
-          url: ("http://" + $host + ":3000/api/hooks"),
+          url: $url,
           timeout: 5
         }]
       }]
     }
   }')
 
-  # In Docker isolation mode, disable sandbox — Docker itself is the isolation
-  if [ "${ISOLATION_MODE:-}" = "docker" ]; then
-    merge_json=$(echo "$merge_json" | jq '. + {sandbox: {enabled: false}}')
-  fi
-
-  mkdir -p "$WORKTREE_DIR/.claude"
+  mkdir -p "$target_dir/.claude"
 
   if [ -f "$settings_file" ]; then
-    # Merge into existing settings (overrides sandbox if present)
     local updated
     updated=$(jq --argjson overrides "$merge_json" '. * $overrides' "$settings_file") || true
     if [ -n "$updated" ]; then
@@ -79,7 +82,12 @@ ensure_worktree_hooks() {
   else
     echo "$merge_json" > "$settings_file"
   fi
+}
 
+# Ensure the worktree has PostToolUse hooks for dashboard log streaming.
+# Must be called after WORKTREE_DIR is set.
+ensure_worktree_hooks() {
+  ensure_claude_hooks "$WORKTREE_DIR"
   ensure_worktree_excludes
 }
 

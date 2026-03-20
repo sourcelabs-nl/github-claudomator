@@ -34,10 +34,19 @@ if [ "${ISOLATION_MODE:-}" = "docker" ]; then
     docker build -f "$SCRIPT_DIR/docker/Dockerfile.claude" -t "$DOCKER_IMAGE" "$SCRIPT_DIR"
     echo "Docker isolation image built successfully."
   fi
+
 fi
 
 # Stop any existing instance first
 "$SCRIPT_DIR/stop.sh"
+
+# Auto-start socket proxy if enabled (after stop.sh, which tears it down)
+if [ "${ISOLATION_MODE:-}" = "docker" ]; then
+  SOCKET_PROXY_ENABLED=$(grep -A2 'socket_proxy:' "$SCRIPT_DIR/config.yaml" 2>/dev/null | grep 'enabled:' | head -1 | awk '{print $2}' | tr -d '"') || true
+  if [ "${SOCKET_PROXY_ENABLED:-}" = "true" ]; then
+    "$SCRIPT_DIR/scripts/socket-proxy-start.sh"
+  fi
+fi
 
 echo "Starting automation dashboard..."
 cd "$SCRIPT_DIR/dashboard"

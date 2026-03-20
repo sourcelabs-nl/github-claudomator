@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ISSUE_NUMBER="$1"
+export ISSUE_NUMBER="$1"
 TITLE="$2"
 FEEDBACK="$3"
 REPO="${REPO:-}"

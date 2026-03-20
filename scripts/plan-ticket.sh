@@ -3,7 +3,7 @@ set -euo pipefail
 trap 'if [ $? -ne 0 ]; then jq -n --arg err "Script failed unexpectedly" \
   "{\"status\": \"error\", \"error\": \$err}"; fi' EXIT
 
-ISSUE_NUMBER="$1"
+export ISSUE_NUMBER="$1"
 TITLE="$2"
 BODY="$3"
 ASSESSMENT="${4:-}"

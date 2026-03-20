@@ -156,6 +156,38 @@ Default allowed domains include npm registry, Maven Central, Spring repos, GitHu
 
 Claude containers do not need to restart. The proxy is not available in bare-metal mode (only in Docker Compose deployments).
 
+##### Docker socket proxy (filtered Docker API access)
+
+If your target repos need Docker access (Testcontainers for integration tests, docker compose for local dependencies, etc.), Claude containers need Docker API access. Mounting the raw Docker socket would give the agent unrestricted host control, so a filtered [docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) sits between Claude containers and the Docker daemon.
+
+The proxy allows only safe API endpoints (containers, images, networks, volumes) and denies dangerous operations (exec, privileged containers, swarm, secrets). This is opt-in and disabled by default.
+
+**Enable it:**
+
+```yaml
+isolation:
+  mode: "docker"
+  docker:
+    socket_proxy:
+      enabled: true
+```
+
+**Docker Compose mode:** The proxy runs as a sidecar service alongside Squid. Rebuild and restart:
+
+```bash
+docker compose build claudomator
+docker compose up -d
+```
+
+**Bare-metal mode:** `./start.sh` automatically starts the proxy when `socket_proxy.enabled: true`. `./stop.sh` stops it. You can also manage it manually:
+
+```bash
+./scripts/socket-proxy-start.sh   # create network + start proxy
+./scripts/socket-proxy-stop.sh    # stop proxy + remove network
+```
+
+Claude containers connect via `DOCKER_HOST=tcp://socket-proxy:2375` over a shared Docker network. They never have direct access to the Docker socket.
+
 #### Sandbox (OS-level isolation)
 
 Sandboxing provides OS-level filesystem and network restrictions using **Seatbelt** (macOS) or **bubblewrap** (Linux). This mode requires more configuration than Docker — you need to set up global Claude settings, manage write paths for build tools, and handle PATH resolution for sandboxed shells. Note that project-level sandbox settings (`.claude/settings.json`) only affect the interactive Claude session, **not** headless `claude -p` invocations — you must use global settings (`~/.claude/settings.json`) for the pipeline. See [Sandbox reference](#sandbox-reference) below for full configuration details.
@@ -481,6 +513,8 @@ isolation:
   #     memory: "4g"                # max memory per container (default: "4g")
   #     cpus: "2"                   # max CPU cores per container (default: "2")
   #     pids_limit: 256             # max processes per container (default: 256)
+  #   socket_proxy:
+  #     enabled: false              # filtered Docker API access for repos that need Docker (default: false)
 
 # git:                       # optional: override git identity for commits
 #   user_name: "Claudomator"

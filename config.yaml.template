@@ -36,7 +36,7 @@ isolation:
   #     cpus: "2"                   # max CPU cores per container (default: "2")
   #     pids_limit: 256             # max processes per container (default: 256)
   #   socket_proxy:
-  #     enabled: false              # enable Docker API access via socket proxy for Testcontainers (default: false)
+  #     enabled: false              # filtered Docker API access for repos that need Docker (Testcontainers, docker compose, etc.)
 
 # git:                    # optional: override git identity for commits (default: extracted from host)
 #   user_name: "Claudomator"

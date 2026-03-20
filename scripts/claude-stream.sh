@@ -46,10 +46,12 @@ cleanup() {
   kill "$CLAUDE_PID" 2>/dev/null || true
   wait "$CLAUDE_PID" 2>/dev/null || true
   rm -f "$FIFO"
-  # Only clean up ephemeral creds files (not stable worktree-based ones)
-  if [ -n "${DOCKER_CREDS_FILE:-}" ] && [ -z "${DOCKER_CONTAINER_NAME:-}" ]; then
-    rm -f "$DOCKER_CREDS_FILE"
+  # Only clean up ephemeral files (not stable worktree-based ones)
+  if [ -z "${DOCKER_CONTAINER_NAME:-}" ]; then
+    rm -f "${DOCKER_CREDS_FILE:-}"
+    rm -rf "${DOCKER_CLAUDE_DIR:-}"
   fi
+  rm -f "${DOCKER_SETTINGS_FILE:-}" "${DOCKER_HOOK_SCRIPT:-}"
 }
 trap cleanup EXIT TERM INT
 

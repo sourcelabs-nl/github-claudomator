@@ -3,7 +3,7 @@ set -euo pipefail
 trap 'if [ $? -ne 0 ]; then jq -n --arg err "Script failed unexpectedly" \
   "{\"status\": \"error\", \"error\": \$err}"; fi' EXIT
 
-ISSUE_NUMBER="$1"
+export ISSUE_NUMBER="$1"
 TITLE="$2"
 BODY="$3"
 COMMENTS="${4:-[]}"
@@ -96,9 +96,26 @@ Guidelines for the fields:
 - \"evidence\": (rejected only) File and line references supporting the rejection (e.g. \"src/utils/calc.ts:42\").
 "
 
+# Provision hooks for dashboard log streaming (tool usage visibility)
+# In Docker mode this is a no-op (hooks are configured via docker-exec.sh).
+SETTINGS_FILE="$WORK_DIR/.claude/settings.json"
+SETTINGS_BACKUP=""
+if [ -f "$SETTINGS_FILE" ]; then
+  SETTINGS_BACKUP=$(cat "$SETTINGS_FILE")
+fi
+ensure_claude_hooks "$WORK_DIR" "$ISSUE_NUMBER"
+
 echo "Starting Claude Code assessment..." >&2
 RESULT=$("$SCRIPT_DIR/claude-stream.sh" "$PROMPT") || true
 echo "Claude Code finished." >&2
+
+# Restore original settings (or remove if we created it)
+if [ -n "$SETTINGS_BACKUP" ]; then
+  echo "$SETTINGS_BACKUP" > "$SETTINGS_FILE"
+elif [ -f "$SETTINGS_FILE" ]; then
+  rm -f "$SETTINGS_FILE"
+  rmdir "$WORK_DIR/.claude" 2>/dev/null || true
+fi
 
 # Clean up downloaded images
 [ -n "$IMAGE_DIR" ] && rm -rf "$IMAGE_DIR"

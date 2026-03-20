@@ -20,7 +20,7 @@ docker rm -f "$PROXY_CONTAINER" 2>/dev/null || true
 # Create network if it doesn't exist
 if ! docker network inspect "$PROXY_NETWORK" &>/dev/null; then
   echo "Creating network: $PROXY_NETWORK"
-  docker network create --internal "$PROXY_NETWORK"
+  docker network create "$PROXY_NETWORK"
 fi
 
 # Start proxy container with same config as docker-compose.yml
