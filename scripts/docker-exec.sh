@@ -120,7 +120,10 @@ if [ -n "${DOCKER_CONTAINER_NAME:-}" ]; then
   CONTAINER_RUNNING=$(docker inspect --format='{{.State.Running}}' "$DOCKER_CONTAINER_NAME" 2>/dev/null) || true
 
   if [ "$CONTAINER_RUNNING" = "true" ]; then
-    # Container already running — exec into it
+    # Container already running — refresh credentials before exec
+    if [ -n "${DOCKER_CREDS_FILE:-}" ]; then
+      docker cp "$DOCKER_CREDS_FILE" "$DOCKER_CONTAINER_NAME:/home/claude/.claude/.credentials.json" 2>/dev/null || true
+    fi
     docker exec -u claude -w /workspace "$DOCKER_CONTAINER_NAME" "${CLAUDE_CMD[@]}" 2>&2 > "$FIFO" &
   else
     # Remove stopped container if it exists
