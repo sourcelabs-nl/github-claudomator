@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { getConfig } from "@/lib/config";
 import { fetchReadyTickets } from "@/lib/github";
 import { upsertTicket, updateTicketState, updateTicketInfo, addNotification, getTicketsByRepoAndStates, getTicketByIssueNumberAndRepo } from "@/lib/db";
-import type { TicketState } from "@/lib/db";
 import fs from "fs";
 import path from "path";
 
@@ -31,18 +30,12 @@ export async function POST() {
 
     // Mark ready tickets that left the Ready column as unavailable; archive other pre-work tickets
     const readyIssueNumbers = new Set(issues.map((i) => i.number));
-    const preWorkStates: TicketState[] = ["ready", "assessing", "assessed", "needs_clarification"];
-    const preWorkTickets = getTicketsByRepoAndStates(repo, preWorkStates);
+    const readyTickets = getTicketsByRepoAndStates(repo, ["ready"]);
 
-    for (const ticket of preWorkTickets) {
+    for (const ticket of readyTickets) {
       if (!readyIssueNumbers.has(ticket.issue_number)) {
-        if (ticket.state === "ready") {
-          updateTicketState(ticket.id, "unavailable");
-          addNotification(ticket.id, "unavailable", `Ticket #${ticket.issue_number} is no longer in the Ready column`);
-        } else {
-          updateTicketState(ticket.id, "archived");
-          addNotification(ticket.id, "archived", `Auto-archived ticket #${ticket.issue_number} (no longer in Ready column)`);
-        }
+        updateTicketState(ticket.id, "unavailable");
+        addNotification(ticket.id, "unavailable", `Ticket #${ticket.issue_number} is no longer in the Ready column`);
         allArchived.push(ticket.issue_number);
       }
     }
